@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:maintain_x/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:maintain_x/features/billing/presentation/screens/billing_screen.dart';
+import 'package:maintain_x/features/expenses/presentation/screens/expenses_screen.dart';
+import 'package:maintain_x/features/notices/presentation/screens/notices_screen.dart';
+import 'package:maintain_x/features/reports/presentation/screens/reports_screen.dart';
+import 'package:maintain_x/shared/widgets/main_layout.dart';
+import 'package:maintain_x/features/auth/presentation/screens/login_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/select_society_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/help_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/search_society_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/otp_screen.dart';
+import 'package:maintain_x/features/payments/presentation/screens/payment_screen.dart';
+import 'package:maintain_x/features/maintenance/presentation/screens/ticket_screen.dart';
+import 'package:maintain_x/features/rules/presentation/screens/rules_screen.dart';
+import 'package:maintain_x/features/billing/presentation/screens/flat_detail_screen.dart';
+import 'package:maintain_x/features/expenses/presentation/screens/expense_detail_screen.dart';
+import 'package:maintain_x/features/notices/presentation/screens/notice_detail_screen.dart';
+import 'package:maintain_x/features/notices/presentation/screens/create_notice_screen.dart';
+
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> _shellNavigatorHomeKey = GlobalKey<NavigatorState>(debugLabel: 'homeShell');
+final GlobalKey<NavigatorState> _shellNavigatorBillingKey = GlobalKey<NavigatorState>(debugLabel: 'billingShell');
+final GlobalKey<NavigatorState> _shellNavigatorExpensesKey = GlobalKey<NavigatorState>(debugLabel: 'expensesShell');
+final GlobalKey<NavigatorState> _shellNavigatorNoticesKey = GlobalKey<NavigatorState>(debugLabel: 'noticesShell');
+final GlobalKey<NavigatorState> _shellNavigatorReportsKey = GlobalKey<NavigatorState>(debugLabel: 'reportsShell');
+
+class AppRouter {
+  static final GoRouter router = GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: '/select-society',
+    routes: [
+      GoRoute(
+        path: '/select-society',
+        builder: (context, state) => const SelectSocietyScreen(),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/otp',
+        builder: (context, state) => const OtpScreen(),
+      ),
+      GoRoute(
+        path: '/help',
+        builder: (context, state) => const HelpScreen(),
+      ),
+      GoRoute(
+        path: '/search-society',
+        builder: (context, state) => const SearchSocietyScreen(),
+      ),
+      GoRoute(
+        path: '/payment',
+        builder: (context, state) => const PaymentScreen(),
+      ),
+      GoRoute(
+        path: '/ticket',
+        builder: (context, state) => const TicketScreen(),
+      ),
+      GoRoute(
+        path: '/rules',
+        builder: (context, state) => const RulesScreen(),
+      ),
+      GoRoute(
+        path: '/flat/:id',
+        builder: (context, state) => FlatDetailScreen(flatId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/expense/:title',
+        builder: (context, state) => ExpenseDetailScreen(title: state.pathParameters['title']!),
+      ),
+      GoRoute(
+        path: '/notice/:title',
+        builder: (context, state) => NoticeDetailScreen(title: state.pathParameters['title']!),
+      ),
+      GoRoute(
+        path: '/create-notice',
+        builder: (context, state) => const CreateNoticeScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return MainLayout(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorHomeKey,
+            routes: [
+              GoRoute(
+                path: '/dashboard',
+                builder: (context, state) => const DashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorBillingKey,
+            routes: [
+              GoRoute(
+                path: '/billing',
+                builder: (context, state) => const BillingScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorExpensesKey,
+            routes: [
+              GoRoute(
+                path: '/expenses',
+                builder: (context, state) => const ExpensesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorNoticesKey,
+            routes: [
+              GoRoute(
+                path: '/notices',
+                builder: (context, state) => const NoticesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorReportsKey,
+            routes: [
+              GoRoute(
+                path: '/reports',
+                builder: (context, state) => const ReportsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+}
