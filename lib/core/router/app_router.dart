@@ -14,6 +14,8 @@ import 'package:maintain_x/features/auth/presentation/screens/otp_screen.dart';
 import 'package:maintain_x/features/payments/presentation/screens/payment_screen.dart';
 import 'package:maintain_x/features/maintenance/presentation/screens/ticket_screen.dart';
 import 'package:maintain_x/features/rules/presentation/screens/rules_screen.dart';
+import 'package:maintain_x/features/profile/presentation/screens/profile_screen.dart';
+import 'package:maintain_x/features/dashboard/presentation/screens/notifications_screen.dart';
 import 'package:maintain_x/features/billing/presentation/screens/flat_detail_screen.dart';
 import 'package:maintain_x/features/expenses/presentation/screens/expense_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notice_detail_screen.dart';
@@ -53,7 +55,14 @@ class AppRouter {
       ),
       GoRoute(
         path: '/payment',
-        builder: (context, state) => const PaymentScreen(),
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          return PaymentScreen(
+            customAmount: extra?['amount'] as String?,
+            customDescription: extra?['description'] as String?,
+            paymentType: extra?['type'] as String?,
+          );
+        },
       ),
       GoRoute(
         path: '/ticket',
@@ -62,6 +71,14 @@ class AppRouter {
       GoRoute(
         path: '/rules',
         builder: (context, state) => const RulesScreen(),
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsScreen(),
       ),
       GoRoute(
         path: '/flat/:id',

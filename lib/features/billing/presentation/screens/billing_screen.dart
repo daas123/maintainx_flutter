@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class BillingScreen extends StatelessWidget {
   const BillingScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final stateProvider = context.watch<AppStateProvider>();
+    final activeFlat = stateProvider.activeFlat;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -29,7 +34,7 @@ class BillingScreen extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      'Building 48 - -',
+                      activeFlat.buildingName,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),

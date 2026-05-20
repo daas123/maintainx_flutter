@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class PaymentScreen extends StatefulWidget {
-  const PaymentScreen({super.key});
+  final String? customAmount;
+  final String? customDescription;
+  final String? paymentType;
+
+  const PaymentScreen({
+    super.key,
+    this.customAmount,
+    this.customDescription,
+    this.paymentType,
+  });
 
   @override
   State<PaymentScreen> createState() => _PaymentScreenState();
@@ -14,6 +25,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final stateProvider = context.watch<AppStateProvider>();
+    final activeFlat = stateProvider.activeFlat;
+
+    final String displayAmount = widget.customAmount ?? activeFlat.dues;
+    final String displayDescription = widget.customDescription ?? 'Total October 2023 Dues';
+    final String displayType = widget.paymentType ?? 'all';
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -34,11 +52,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
               ),
               child: Column(
                 children: [
-                  const Text('Total Amount Due', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                  const Text('Amount Due', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
                   const SizedBox(height: 8),
-                  const Text('₹2,500', style: TextStyle(color: AppColors.textPrimary, fontSize: 36, fontWeight: FontWeight.bold)),
+                  Text(
+                    displayAmount,
+                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 36, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 8),
-                  const Text('October 2023 Dues', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                  Text(
+                    displayDescription,
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  ),
                 ],
               ),
             ),
@@ -54,9 +78,28 @@ class _PaymentScreenState extends State<PaymentScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
+                onPressed: displayAmount == '₹0' ? null : () {
+                  // Actually trigger state changes in AppStateProvider!
+                  context.read<AppStateProvider>().payActiveFlatDues(displayAmount, displayType);
+                  
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Payment Successful!'), backgroundColor: AppColors.success),
+                    SnackBar(
+                      content: Row(
+                        children: [
+                          const Icon(Icons.check_circle, color: Colors.white),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Payment of $displayAmount Successful!',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      backgroundColor: AppColors.success,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   );
                   context.pop();
                 },

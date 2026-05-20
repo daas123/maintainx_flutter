@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class NoticesScreen extends StatefulWidget {
   const NoticesScreen({super.key});
@@ -14,6 +16,15 @@ class _NoticesScreenState extends State<NoticesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final stateProvider = context.watch<AppStateProvider>();
+    final activeFlat = stateProvider.activeFlat;
+
+    // Filter notices dynamically
+    final filteredNotices = activeFlat.notices.where((notice) {
+      if (_selectedFilter == 'All') return true;
+      return notice.tag.toLowerCase() == _selectedFilter.toLowerCase();
+    }).toList();
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -50,43 +61,37 @@ class _NoticesScreenState extends State<NoticesScreen> {
               ],
             ),
           ),
+          
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              children: [
-                if (_selectedFilter == 'All' || _selectedFilter == 'Urgent')
-                  _buildNoticeCard(
-                    tag: 'Urgent',
-                    tagColor: AppColors.error,
-                    tagBg: AppColors.errorLight,
-                    date: 'Today, 10:00 AM',
-                    title: 'Water Supply Interruption',
-                    description: 'Water supply will be suspended tomorrow from 10 AM to 4 PM for overhead tank cleaning. Please store water accordingly.',
+            child: filteredNotices.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 40),
+                      child: Text(
+                        'No notices in this category.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: filteredNotices.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 16),
+                    itemBuilder: (context, index) {
+                      final notice = filteredNotices[index];
+                      return _buildNoticeCard(
+                        tag: notice.tag,
+                        tagColor: notice.tagColor,
+                        tagBg: notice.tagBg,
+                        date: notice.date,
+                        title: notice.title,
+                        description: notice.description,
+                      );
+                    },
                   ),
-                const SizedBox(height: 16),
-                if (_selectedFilter == 'All' || _selectedFilter == 'Maintenance')
-                  _buildNoticeCard(
-                    tag: 'Maintenance',
-                    tagColor: AppColors.warning,
-                    tagBg: AppColors.warningLight,
-                    date: 'Yesterday',
-                    title: 'Lift A Servicing',
-                    description: 'Lift A in the main wing will be under routine maintenance on Saturday. Please use Lift B.',
-                  ),
-                const SizedBox(height: 16),
-                if (_selectedFilter == 'All' || _selectedFilter == 'Event')
-                  _buildNoticeCard(
-                    tag: 'Event',
-                    tagColor: AppColors.primary,
-                    tagBg: AppColors.primaryLight,
-                    date: 'Oct 10, 2023',
-                    title: 'Diwali Celebration Meeting',
-                    description: 'All residents are invited to the clubhouse to discuss the upcoming Diwali celebrations and cultural events.',
-                  ),
-                const SizedBox(height: 40),
-              ],
-            ),
-          )
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );

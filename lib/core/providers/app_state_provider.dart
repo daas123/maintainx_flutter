@@ -1,0 +1,687 @@
+import 'package:flutter/material.dart';
+import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/models/user_flat.dart';
+
+class AppStateProvider extends ChangeNotifier {
+  // User profile information
+  String _userName = 'Saad';
+  String _userEmail = 'saad.v@example.com';
+  String _userPhone = '+91 98765 43210';
+  String? _profileImagePath;
+
+  String get userName => _userName;
+  String get userEmail => _userEmail;
+  String get userPhone => _userPhone;
+  String? get profileImagePath => _profileImagePath;
+
+  // Selected flat tracking
+  int _activeFlatIndex = 0;
+  int get activeFlatIndex => _activeFlatIndex;
+
+  // The list of user flats / building connections
+  final List<UserFlat> _flats = [];
+
+  AppStateProvider() {
+    _initializeDefaultFlats();
+  }
+
+  List<UserFlat> get flats => List.unmodifiable(_flats);
+
+  UserFlat get activeFlat => _flats[_activeFlatIndex];
+
+  void setProfileImagePath(String? path) {
+    _profileImagePath = path;
+    notifyListeners();
+  }
+
+  void _initializeDefaultFlats() {
+    // 1. Residenta, Flat A101 (Mumbai)
+    _flats.add(
+      UserFlat(
+        flatNo: 'A101',
+        buildingName: 'Residenta',
+        buildingCode: '123456',
+        city: 'Mumbai',
+        dues: '₹2,500',
+        dueDateText: 'Due in 5 days',
+        status: 'Unpaid',
+        currentDues: '₹1,500',
+        arrears: '₹1,000',
+        arrearsMonth: 'Sep 2023',
+        expenses: [
+          ExpenseItem(
+            icon: Icons.bolt,
+            title: 'Electricity Bill',
+            subtitle: 'Common areas & lifts',
+            amount: '₹45,000',
+            date: 'Paid on Oct 05',
+          ),
+          ExpenseItem(
+            icon: Icons.water_drop,
+            title: 'Water Supply',
+            subtitle: 'Municipal charges',
+            amount: '₹22,000',
+            date: 'Paid on Oct 08',
+          ),
+          ExpenseItem(
+            icon: Icons.cleaning_services,
+            title: 'Housekeeping',
+            subtitle: 'Monthly salary',
+            amount: '₹35,000',
+            date: 'Paid on Oct 01',
+          ),
+          ExpenseItem(
+            icon: Icons.elevator,
+            title: 'Elevator AMC',
+            subtitle: 'Quarterly maintenance',
+            amount: '₹15,000',
+            date: 'Due Oct 15',
+          ),
+        ],
+        notices: [
+          NoticeItem(
+            tag: 'Urgent',
+            tagColor: AppColors.error,
+            tagBg: AppColors.errorLight,
+            date: 'Today, 10:00 AM',
+            title: 'Water Supply Interruption',
+            description: 'Water supply will be suspended tomorrow from 10 AM to 4 PM for overhead tank cleaning. Please store water accordingly.',
+          ),
+          NoticeItem(
+            tag: 'Maintenance',
+            tagColor: AppColors.warning,
+            tagBg: AppColors.warningLight,
+            date: 'Yesterday',
+            title: 'Lift A Servicing',
+            description: 'Lift A in the main wing will be under routine maintenance on Saturday. Please use Lift B.',
+          ),
+          NoticeItem(
+            tag: 'Event',
+            tagColor: AppColors.primary,
+            tagBg: AppColors.primaryLight,
+            date: 'Oct 10, 2023',
+            title: 'Diwali Celebration Meeting',
+            description: 'All residents are invited to the clubhouse to discuss the upcoming Diwali celebrations and cultural events.',
+          ),
+        ],
+        rules: [
+          '1. Parking Rules: Park vehicles only in the designated slots allocated to your flat. Visitor parking is strictly for guests for a maximum of 4 hours.',
+          '2. Noise Restrictions: Avoid loud music and construction work between 10:00 PM and 7:00 AM to respect neighbors.',
+          '3. Waste Management: Segregate wet and dry waste before disposal. Trash is collected every morning at 8:00 AM.',
+          '4. Pet Policy: Pets must be leashed in common areas. Owners are responsible for cleaning up after their pets immediately.',
+          '5. Common Areas: Do not leave personal items like shoes or bicycles in corridors or staircases.',
+        ],
+        activities: [
+          ActivityItem(
+            icon: Icons.check_circle,
+            color: AppColors.success,
+            title: 'Maintenance Paid',
+            subtitle: 'Sep 2023 dues cleared',
+            date: 'Oct 02',
+          ),
+          ActivityItem(
+            icon: Icons.build,
+            color: AppColors.warning,
+            title: 'Ticket Raised',
+            subtitle: 'Plumbing issue in kitchen',
+            date: 'Sep 28',
+          ),
+        ],
+        notifications: [
+          AppNotification(
+            id: 'res_1',
+            title: 'Water Supply Interruption',
+            description: 'Water supply will be suspended tomorrow from 10 AM to 4 PM for overhead tank cleaning. Please store water.',
+            time: '10:00 AM',
+            icon: Icons.water_drop,
+            iconColor: AppColors.error,
+            bgColor: AppColors.errorLight,
+            category: 'Maintenance',
+            isRead: false,
+          ),
+          AppNotification(
+            id: 'res_2',
+            title: 'Maintenance Bill Generated',
+            description: 'Monthly dues of ₹2,500 generated for Flat A101.',
+            time: '2 days ago',
+            icon: Icons.receipt_long,
+            iconColor: AppColors.primary,
+            bgColor: AppColors.primaryLight,
+            category: 'Billing',
+            isRead: true,
+          ),
+          AppNotification(
+            id: 'res_3',
+            title: 'Courier Approved',
+            description: 'Security approved entry of Amazon Delivery Partner.',
+            time: '3 hours ago',
+            icon: Icons.local_shipping,
+            iconColor: AppColors.success,
+            bgColor: AppColors.successLight,
+            category: 'Security',
+            isRead: false,
+          ),
+          AppNotification(
+            id: 'res_4',
+            title: 'Diwali Celebration Meeting',
+            description: 'Join society meeting at clubhouse tonight at 8:00 PM.',
+            time: 'Yesterday',
+            icon: Icons.groups,
+            iconColor: AppColors.info,
+            bgColor: AppColors.infoLight,
+            category: 'Event',
+            isRead: true,
+          ),
+        ],
+      ),
+    );
+
+    // 2. Green Valley Apartments, Flat B502 (Pune)
+    _flats.add(
+      UserFlat(
+        flatNo: 'B502',
+        buildingName: 'Green Valley Apartments',
+        buildingCode: '882910',
+        city: 'Pune',
+        dues: '₹7,400',
+        dueDateText: 'Due in 12 days',
+        status: 'Unpaid',
+        currentDues: '₹1,800',
+        arrears: '₹5,600',
+        arrearsMonth: 'May - Aug 2023',
+        expenses: [
+          ExpenseItem(
+            icon: Icons.security,
+            title: 'Security Salaries',
+            subtitle: '3 shifts security team',
+            amount: '₹50,000',
+            date: 'Paid on Oct 02',
+          ),
+          ExpenseItem(
+            icon: Icons.eco,
+            title: 'Garden Maintenance',
+            subtitle: 'Landscaping services',
+            amount: '₹18,000',
+            date: 'Paid on Oct 06',
+          ),
+          ExpenseItem(
+            icon: Icons.local_gas_station,
+            title: 'Generator Fuel',
+            subtitle: 'Diesel for power backup',
+            amount: '₹12,000',
+            date: 'Paid on Oct 10',
+          ),
+          ExpenseItem(
+            icon: Icons.delete,
+            title: 'Garbage Disposal',
+            subtitle: 'Municipal waste cleanup',
+            amount: '₹8,000',
+            date: 'Due Oct 20',
+          ),
+        ],
+        notices: [
+          NoticeItem(
+            tag: 'Urgent',
+            tagColor: AppColors.error,
+            tagBg: AppColors.errorLight,
+            date: 'Yesterday, 4:00 PM',
+            title: 'Generator Maintenance',
+            description: 'The backup generator will be offline for servicing on Friday from 1 PM to 3 PM. Expect brief power fluctuations.',
+          ),
+          NoticeItem(
+            tag: 'Event',
+            tagColor: AppColors.primary,
+            tagBg: AppColors.primaryLight,
+            date: 'Oct 12, 2023',
+            title: 'Garbage Segregation Workshop',
+            description: 'Learn how to segregate wet and dry waste correctly. Joining session this Sunday at 11 AM in the central courtyard.',
+          ),
+        ],
+        rules: [
+          '1. Speed Limits: Maximum speed of 10 km/h for all vehicles inside the society gates for resident safety.',
+          '2. Club House Booking: Club house must be booked at least 7 days in advance via the manager desk.',
+          '3. Dry Waste Only: Please throw only recyclable items in the community blue bins.',
+        ],
+        activities: [
+          ActivityItem(
+            icon: Icons.event,
+            color: AppColors.info,
+            title: 'Club House Booked',
+            subtitle: 'Reserved for birthday party',
+            date: 'Oct 09',
+          ),
+          ActivityItem(
+            icon: Icons.check_circle,
+            color: AppColors.success,
+            title: 'Maintenance Paid',
+            subtitle: 'Aug 2023 dues cleared',
+            date: 'Sep 30',
+          ),
+        ],
+        notifications: [
+          AppNotification(
+            id: 'gv_1',
+            title: 'Generator Servicing Friday',
+            description: 'The backup generator will be offline Friday from 1 PM to 3 PM.',
+            time: 'Yesterday',
+            icon: Icons.bolt,
+            iconColor: AppColors.warning,
+            bgColor: AppColors.warningLight,
+            category: 'Maintenance',
+            isRead: false,
+          ),
+          AppNotification(
+            id: 'gv_2',
+            title: 'Maintenance Dues Outstanding',
+            description: 'Please clear your outstanding maintenance dues of ₹3,200.',
+            time: '5 days ago',
+            icon: Icons.receipt_long,
+            iconColor: AppColors.error,
+            bgColor: AppColors.errorLight,
+            category: 'Billing',
+            isRead: false,
+          ),
+          AppNotification(
+            id: 'gv_3',
+            title: 'Garbage Segregation Workshop',
+            description: 'Learn waste segregation this Sunday at 11 AM in the central courtyard.',
+            time: 'Oct 12',
+            icon: Icons.recycling,
+            iconColor: AppColors.primary,
+            bgColor: AppColors.primaryLight,
+            category: 'Event',
+            isRead: true,
+          ),
+        ],
+      ),
+    );
+
+    // 3. Sunrise Towers, Flat C1204 (Bangalore)
+    _flats.add(
+      UserFlat(
+        flatNo: 'C1204',
+        buildingName: 'Sunrise Towers',
+        buildingCode: '552199',
+        city: 'Bangalore',
+        dues: '₹0',
+        dueDateText: 'No Outstanding Dues',
+        status: 'Paid',
+        currentDues: '₹0',
+        arrears: '₹0',
+        arrearsMonth: '',
+        expenses: [
+          ExpenseItem(
+            icon: Icons.pool,
+            title: 'Pool Cleaning',
+            subtitle: 'Chemical treatment & labor',
+            amount: '₹10,000',
+            date: 'Paid on Oct 04',
+          ),
+          ExpenseItem(
+            icon: Icons.videocam,
+            title: 'CCTV Camera Repairs',
+            subtitle: 'Main gate camera replacement',
+            amount: '₹8,500',
+            date: 'Paid on Oct 07',
+          ),
+          ExpenseItem(
+            icon: Icons.fire_extinguisher,
+            title: 'Fire Safety Drill',
+            subtitle: 'Annual safety certification',
+            amount: '₹25,000',
+            date: 'Paid on Oct 09',
+          ),
+        ],
+        notices: [
+          NoticeItem(
+            tag: 'Event',
+            tagColor: AppColors.primary,
+            tagBg: AppColors.primaryLight,
+            date: 'Oct 08, 2023',
+            title: 'Poolside BBQ Night',
+            description: 'Join us this Saturday at 7 PM for a resident get-together by the swimming pool. Snacks and beverages provided.',
+          ),
+          NoticeItem(
+            tag: 'Maintenance',
+            tagColor: AppColors.warning,
+            tagBg: AppColors.warningLight,
+            date: 'Oct 05, 2023',
+            title: 'CCTV Installation',
+            description: 'New high-definition cameras are being installed across all lift lobbies to enhance building security.',
+          ),
+        ],
+        rules: [
+          '1. Pool Timings: The swimming pool is open from 6:00 AM to 9:00 PM only. Wearing proper swimwear is mandatory.',
+          '2. Balcony Safety: Do not hang heavy objects or plant pots outside the balcony safety grill.',
+        ],
+        activities: [
+          ActivityItem(
+            icon: Icons.check_circle,
+            color: AppColors.success,
+            title: 'Maintenance Paid',
+            subtitle: 'Oct 2023 dues cleared',
+            date: 'Oct 04',
+          ),
+          ActivityItem(
+            icon: Icons.directions_car,
+            color: AppColors.info,
+            title: 'Guest Parking Approved',
+            subtitle: 'Slot V-4 reserved for guest',
+            date: 'Oct 11',
+          ),
+        ],
+        notifications: [
+          AppNotification(
+            id: 'st_1',
+            title: 'Maintenance Paid Successfully',
+            description: 'Dues of ₹1,800 received and cleared for Flat C1204.',
+            time: 'Oct 04',
+            icon: Icons.check_circle,
+            iconColor: AppColors.success,
+            bgColor: AppColors.successLight,
+            category: 'Billing',
+            isRead: true,
+          ),
+          AppNotification(
+            id: 'st_2',
+            title: 'Poolside BBQ Event RSVP',
+            description: 'BBQ event scheduled this Saturday at 7 PM. Join the fun!',
+            time: 'Oct 08',
+            icon: Icons.local_fire_department,
+            iconColor: AppColors.primary,
+            bgColor: AppColors.primaryLight,
+            category: 'Event',
+            isRead: false,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Profile Edit
+  void updateProfile(String name, String email, String phone) {
+    _userName = name;
+    _userEmail = email;
+    _userPhone = phone;
+    notifyListeners();
+  }
+
+  // Switching Flats
+  void switchActiveFlat(int index) {
+    if (index >= 0 && index < _flats.length) {
+      _activeFlatIndex = index;
+      notifyListeners();
+    }
+  }
+
+  // Adding building / flat address
+  void addFlat(String buildingName, String city, String flatNo, String buildingCode) {
+    // Generate some default dummy data for the newly added building address
+    _flats.add(
+      UserFlat(
+        flatNo: flatNo,
+        buildingName: buildingName,
+        buildingCode: buildingCode,
+        city: city,
+        dues: '₹1,800',
+        dueDateText: 'Due in 15 days',
+        status: 'Unpaid',
+        currentDues: '₹1,800',
+        arrears: '₹0',
+        arrearsMonth: '',
+        expenses: [
+          ExpenseItem(
+            icon: Icons.bolt,
+            title: 'Utility Bills',
+            subtitle: 'Pumping and common lights',
+            amount: '₹12,000',
+            date: 'Paid on Oct 11',
+          ),
+          ExpenseItem(
+            icon: Icons.security,
+            title: 'Security Fees',
+            subtitle: 'Day shift guard salary',
+            amount: '₹15,000',
+            date: 'Due Oct 25',
+          ),
+        ],
+        notices: [
+          NoticeItem(
+            tag: 'Maintenance',
+            tagColor: AppColors.warning,
+            tagBg: AppColors.warningLight,
+            date: 'Today',
+            title: 'Building Maintenance Notice',
+            description: 'Standard annual elevator safety inspection will take place this Thursday. Briefly offline 1PM - 3PM.',
+          ),
+        ],
+        rules: [
+          '1. Common Area Etiquette: Keep common areas clean and free of litter.',
+          '2. Guest Parking: Guests can park only in the visitor zone for up to 6 hours.',
+        ],
+        activities: [
+          ActivityItem(
+            icon: Icons.add_home,
+            color: AppColors.primary,
+            title: 'Flat Registered',
+            subtitle: 'Added Flat $flatNo in $buildingName',
+            date: 'Just now',
+          ),
+        ],
+        notifications: [
+          AppNotification(
+            id: 'new_flat_${_flats.length + 1}',
+            title: 'Welcome to $buildingName',
+            description: 'Flat $flatNo registered under Saad\'s profile.',
+            time: 'Just now',
+            icon: Icons.add_home,
+            iconColor: AppColors.primary,
+            bgColor: AppColors.primaryLight,
+            category: 'Billing',
+            isRead: false,
+          ),
+        ],
+      ),
+    );
+    // Switch to the newly added flat automatically!
+    _activeFlatIndex = _flats.length - 1;
+    notifyListeners();
+  }
+
+  // Adding Notice to active flat
+  void addNotice(String category, String title, String description) {
+    Color tagColor;
+    Color tagBg;
+
+    if (category == 'Urgent') {
+      tagColor = AppColors.error;
+      tagBg = AppColors.errorLight;
+    } else if (category == 'Maintenance') {
+      tagColor = AppColors.warning;
+      tagBg = AppColors.warningLight;
+    } else if (category == 'Event') {
+      tagColor = AppColors.primary;
+      tagBg = AppColors.primaryLight;
+    } else {
+      tagColor = AppColors.info;
+      tagBg = AppColors.infoLight;
+    }
+
+    final newNotice = NoticeItem(
+      tag: category,
+      tagColor: tagColor,
+      tagBg: tagBg,
+      date: 'Today, Just now',
+      title: title,
+      description: description,
+    );
+
+    final active = activeFlat;
+    final updatedNotices = List<NoticeItem>.from(active.notices)..insert(0, newNotice);
+    
+    // Add notice activity item
+    final updatedActivities = List<ActivityItem>.from(active.activities)
+      ..insert(
+        0,
+        ActivityItem(
+          icon: Icons.campaign,
+          color: tagColor,
+          title: 'Notice Published',
+          subtitle: title,
+          date: 'Just now',
+        ),
+      );
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      notices: updatedNotices,
+      activities: updatedActivities,
+    );
+    
+    notifyListeners();
+  }
+
+  // Mark all notifications as read for the active flat
+  void markAllNotificationsAsRead() {
+    final active = activeFlat;
+    final updatedNotifications = active.notifications.map((notif) {
+      return notif.copyWith(isRead: true);
+    }).toList();
+
+    _flats[_activeFlatIndex] = active.copyWith(notifications: updatedNotifications);
+    notifyListeners();
+  }
+
+  // Mark specific notification as read
+  void markNotificationAsRead(String id) {
+    final active = activeFlat;
+    final updatedNotifications = active.notifications.map((notif) {
+      if (notif.id == id) {
+        return notif.copyWith(isRead: true);
+      }
+      return notif;
+    }).toList();
+
+    _flats[_activeFlatIndex] = active.copyWith(notifications: updatedNotifications);
+    notifyListeners();
+  }
+
+  // Process payment of dues (current, arrears, or total)
+  void payActiveFlatDues(String amountPaid, String type) {
+    final active = activeFlat;
+    
+    String updatedDues = active.dues;
+    String updatedCurrentDues = active.currentDues;
+    String updatedArrears = active.arrears;
+    String updatedArrearsMonth = active.arrearsMonth;
+    String updatedStatus = active.status;
+    String updatedDueDateText = active.dueDateText;
+
+    if (type == 'all') {
+      updatedDues = '₹0';
+      updatedCurrentDues = '₹0';
+      updatedArrears = '₹0';
+      updatedArrearsMonth = '';
+      updatedStatus = 'Paid';
+      updatedDueDateText = 'No Outstanding Dues';
+    } else if (type == 'current') {
+      updatedCurrentDues = '₹0';
+      updatedDues = active.arrears;
+      if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
+        updatedDues = '₹0';
+        updatedStatus = 'Paid';
+        updatedDueDateText = 'No Outstanding Dues';
+      }
+    } else if (type == 'arrears' || type == 'all_arrears') {
+      updatedArrears = '₹0';
+      updatedArrearsMonth = '';
+      updatedDues = active.currentDues;
+      if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
+        updatedDues = '₹0';
+        updatedStatus = 'Paid';
+        updatedDueDateText = 'No Outstanding Dues';
+      }
+    } else if (type == 'oldest_arrears') {
+      if (active.buildingName.contains('Green Valley')) {
+        if (active.arrears == '₹5,600') {
+          updatedArrears = '₹4,200';
+          updatedArrearsMonth = 'Jun - Aug 2023';
+          updatedDues = '₹6,000'; // 1800 current + 4200 arrears
+        } else if (active.arrears == '₹4,200') {
+          updatedArrears = '₹2,800';
+          updatedArrearsMonth = 'Jul & Aug 2023';
+          updatedDues = '₹4,600'; // 1800 current + 2800 arrears
+        } else if (active.arrears == '₹2,800') {
+          updatedArrears = '₹1,400';
+          updatedArrearsMonth = 'Aug 2023';
+          updatedDues = '₹3,200'; // 1800 current + 1400 arrears
+        } else {
+          updatedArrears = '₹0';
+          updatedArrearsMonth = '';
+          updatedDues = active.currentDues;
+          if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
+            updatedDues = '₹0';
+            updatedStatus = 'Paid';
+            updatedDueDateText = 'No Outstanding Dues';
+          }
+        }
+      } else {
+        // Fallback for single-month arrears
+        updatedArrears = '₹0';
+        updatedArrearsMonth = '';
+        updatedDues = active.currentDues;
+        if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
+          updatedDues = '₹0';
+          updatedStatus = 'Paid';
+          updatedDueDateText = 'No Outstanding Dues';
+        }
+      }
+    }
+
+    // Add activity record
+    final newActivity = ActivityItem(
+      icon: Icons.check_circle,
+      color: AppColors.success,
+      title: type == 'all'
+          ? 'Total Dues Paid'
+          : type == 'current'
+              ? 'Current Dues Paid'
+              : type == 'oldest_arrears'
+                  ? 'Oldest Arrears Cleared'
+                  : 'Arrears Cleared',
+      subtitle: 'Paid $amountPaid successfully',
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    // Add notification card
+    final newNotification = AppNotification(
+      id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
+      title: type == 'all'
+          ? 'Total Dues Paid Successfully'
+          : type == 'current'
+              ? 'Current Month Dues Paid'
+              : 'Past Arrears Cleared',
+      description: 'Transaction of $amountPaid confirmed for Flat ${active.flatNo}. Thank you!',
+      time: 'Just now',
+      icon: Icons.check_circle,
+      iconColor: AppColors.success,
+      bgColor: AppColors.successLight,
+      category: 'Billing',
+      isRead: false,
+    );
+    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      dues: updatedDues,
+      currentDues: updatedCurrentDues,
+      arrears: updatedArrears,
+      arrearsMonth: updatedArrearsMonth,
+      status: updatedStatus,
+      dueDateText: updatedDueDateText,
+      activities: updatedActivities,
+      notifications: updatedNotifications,
+    );
+
+    notifyListeners();
+  }
+}
