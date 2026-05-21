@@ -13,6 +13,7 @@ class UserFlat {
   final List<String> rules;
   final List<ActivityItem> activities;
   final List<AppNotification> notifications;
+  final List<PaymentHistoryItem> paymentHistory;
   final String currentDues;
   final String arrears;
   final String arrearsMonth;
@@ -30,6 +31,7 @@ class UserFlat {
     required this.rules,
     required this.activities,
     required this.notifications,
+    required this.paymentHistory,
     required this.currentDues,
     required this.arrears,
     required this.arrearsMonth,
@@ -48,6 +50,7 @@ class UserFlat {
     List<String>? rules,
     List<ActivityItem>? activities,
     List<AppNotification>? notifications,
+    List<PaymentHistoryItem>? paymentHistory,
     String? currentDues,
     String? arrears,
     String? arrearsMonth,
@@ -65,6 +68,7 @@ class UserFlat {
       rules: rules ?? this.rules,
       activities: activities ?? this.activities,
       notifications: notifications ?? this.notifications,
+      paymentHistory: paymentHistory ?? this.paymentHistory,
       currentDues: currentDues ?? this.currentDues,
       arrears: arrears ?? this.arrears,
       arrearsMonth: arrearsMonth ?? this.arrearsMonth,
@@ -167,5 +171,23 @@ class ActivityItem {
     required this.title,
     required this.subtitle,
     required this.date,
+  });
+}
+
+class PaymentHistoryItem {
+  final String month;
+  final String amount;
+  final String paidDate;
+  final String transactionId;
+  final String paymentMode;
+  final String receiptNo;
+
+  PaymentHistoryItem({
+    required this.month,
+    required this.amount,
+    required this.paidDate,
+    required this.transactionId,
+    required this.paymentMode,
+    required this.receiptNo,
   });
 }

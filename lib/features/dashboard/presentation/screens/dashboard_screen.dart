@@ -123,6 +123,10 @@ class DashboardScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Ambient Greeting & Weather/AQI Widget
+            _buildAmbientGreetingAndWeather(context, stateProvider),
+            const SizedBox(height: 20),
+
             // Summary Card
             Container(
               width: double.infinity,
@@ -253,6 +257,8 @@ class DashboardScreen extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(height: 24),
+            _buildSocietyTreasuryTracker(context, activeFlat),
             const SizedBox(height: 32),
             // Quick Actions
             const Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
@@ -261,48 +267,65 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 _buildQuickAction(context, Icons.handyman, 'Raise Ticket', '/ticket'),
                 const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.people, 'Visitors', null),
+                _buildQuickAction(context, Icons.assignment_ind_outlined, 'Committee', '/committee'),
                 const SizedBox(width: 16),
                 _buildQuickAction(context, Icons.menu_book, 'Rules', '/rules'),
                 const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.event, 'Events', null),
+                _buildQuickAction(context, Icons.event, 'Events', '/events'),
               ],
             ),
             const SizedBox(height: 32),
-            // Recent Activity
+            // Interactive Community Opinion Poll
+            _buildCommunityOpinionPoll(context, activeFlat),
+
+            const SizedBox(height: 32),
+            // Urgent Emergency Helpdesk SOS Panel
+            _buildEmergencyHelpdesk(context, activeFlat),
+
+            const SizedBox(height: 32),
+            // Notice Board (Announcements)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Recent Activity', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                const Text('Announcements', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                GestureDetector(
+                  onTap: () => context.go('/notices'),
+                  child: const Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                ),
               ],
             ),
             const SizedBox(height: 16),
             
-            if (activeFlat.activities.isEmpty)
+            if (activeFlat.notices.isEmpty)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: AppColors.border),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'No recent activities for this flat.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                child: const Column(
+                  children: [
+                    Icon(Icons.campaign_outlined, color: AppColors.textTertiary, size: 40),
+                    SizedBox(height: 12),
+                    Text(
+                      'No announcements yet.',
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ],
                 ),
               )
             else
               ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: activeFlat.activities.length,
+                itemCount: activeFlat.notices.length.clamp(0, 3),
                 separatorBuilder: (context, index) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
-                  final act = activeFlat.activities[index];
-                  return _buildActivityItem(act.icon, act.color, act.title, act.subtitle, act.date);
+                  final notice = activeFlat.notices[index];
+                  return _buildNoticeItemCard(context, notice);
                 },
               ),
             const SizedBox(height: 40),
@@ -341,37 +364,112 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActivityItem(IconData icon, Color color, String title, String subtitle, String date) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
+  Widget _buildNoticeItemCard(BuildContext context, NoticeItem notice) {
+    final IconData iconData;
+    switch (notice.tag.toLowerCase()) {
+      case 'urgent':
+        iconData = Icons.campaign_rounded;
+        break;
+      case 'maintenance':
+        iconData = Icons.build_rounded;
+        break;
+      case 'event':
+        iconData = Icons.event_rounded;
+        break;
+      default:
+        iconData = Icons.info_rounded;
+    }
+
+    return GestureDetector(
+      onTap: () => context.push('/notice/${notice.title}'),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.textPrimary.withValues(alpha: 0.03),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-              ],
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: notice.tagColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                iconData,
+                color: notice.tagColor,
+                size: 22,
+              ),
             ),
-          ),
-          Text(date, style: const TextStyle(color: AppColors.textTertiary, fontSize: 12)),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: notice.tagBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          notice.tag,
+                          style: TextStyle(
+                            color: notice.tagColor,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        notice.date,
+                        style: const TextStyle(
+                          color: AppColors.textTertiary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    notice.title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    notice.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1179,6 +1277,717 @@ class DashboardScreen extends StatelessWidget {
           },
         );
       },
+    );
+  }
+
+  // 1. Ambient Greeting & Live Weather/AQI Widget
+  Widget _buildAmbientGreetingAndWeather(BuildContext context, AppStateProvider provider) {
+    final hour = DateTime.now().hour;
+    String greeting;
+    IconData greetingIcon;
+    if (hour < 12) {
+      greeting = 'Good Morning';
+      greetingIcon = Icons.light_mode_rounded;
+    } else if (hour < 17) {
+      greeting = 'Good Afternoon';
+      greetingIcon = Icons.wb_sunny_rounded;
+    } else {
+      greeting = 'Good Evening';
+      greetingIcon = Icons.dark_mode_rounded;
+    }
+
+    final city = provider.activeFlat.city;
+    String weatherTemp = '27°C';
+    String aqiText = 'Good (38) 🟢';
+
+    if (city.contains('Mumbai')) {
+      weatherTemp = '31°C';
+      aqiText = 'Moderate (78) 🟡';
+    } else if (city.contains('Pune')) {
+      weatherTemp = '25°C';
+      aqiText = 'Excellent (28) 🟢';
+    } else if (city.contains('Bangalore')) {
+      weatherTemp = '24°C';
+      aqiText = 'Excellent (32) 🟢';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.textPrimary.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Icon(greetingIcon, color: Colors.orangeAccent, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        greeting,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        provider.userName,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_queue_rounded, color: AppColors.primary, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  '$weatherTemp • $aqiText',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 2. Society Treasury & Balance Meter (Transparency Tracker)
+  Widget _buildSocietyTreasuryTracker(BuildContext context, UserFlat activeFlat) {
+    String collectionText = '₹3,00,000 / ₹3,75,000';
+    double collectionRatio = 0.80;
+    String spentText = '₹1,02,000';
+    String balanceText = '₹1,98,000';
+    String statusNote = 'All major AMC & utility bills are cleared for this period.';
+
+    if (activeFlat.buildingName.contains('Green Valley')) {
+      collectionText = '₹3,67,200 / ₹5,40,000';
+      collectionRatio = 0.68;
+      spentText = '₹2,10,000';
+      balanceText = '₹1,57,200';
+      statusNote = '3 pending utility balances under review by core committee.';
+    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+      collectionText = '₹6,39,200 / ₹6,80,000';
+      collectionRatio = 0.94;
+      spentText = '₹3,43,000';
+      balanceText = '₹2,96,200';
+      statusNote = 'Excellent collection rate! Excess funds allocated to sinking fund.';
+    } else if (!activeFlat.buildingName.contains('Residenta')) {
+      collectionText = '₹90,000 / ₹1,80,000';
+      collectionRatio = 0.50;
+      spentText = '₹45,000';
+      balanceText = '₹45,000';
+      statusNote = 'New connection initialized. Dues collections ongoing.';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.textPrimary.withValues(alpha: 0.03),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: AppColors.successLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.account_balance_wallet_rounded, color: AppColors.success, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Society Treasury & Budget',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Text(
+                  'Live Audit 🟢',
+                  style: TextStyle(color: AppColors.success, fontSize: 9, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Collected (This Month)',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    collectionText,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                  ),
+                ],
+              ),
+              Text(
+                '${(collectionRatio * 100).round()}%',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.success),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              height: 8,
+              child: LinearProgressIndicator(
+                value: collectionRatio,
+                backgroundColor: AppColors.background,
+                color: AppColors.success,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Total Spent',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 10.5, fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        spentText,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.error),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Net Balance',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 10.5, fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        balanceText,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 14),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  statusNote,
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary, height: 1.3),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 3. Interactive Community Opinion Poll Widget
+  Widget _buildCommunityOpinionPoll(BuildContext context, UserFlat activeFlat) {
+    String question = 'Should we install solar panels on the roof of Wing A & B?';
+    String op1 = 'Yes, go green';
+    String op2 = 'No, too expensive';
+    String op3 = 'Undecided';
+    int votesOp1 = 72;
+    int votesOp2 = 18;
+    int votesOp3 = 10;
+
+    if (activeFlat.buildingName.contains('Residenta')) {
+      question = 'Should we upgrade the Clubhouse gym equipment?';
+      op1 = 'Yes, definitely';
+      op2 = 'No, too expensive';
+      op3 = 'Undecided';
+      votesOp1 = 58;
+      votesOp2 = 32;
+      votesOp3 = 10;
+    } else if (activeFlat.buildingName.contains('Green Valley')) {
+      question = 'Should we extend the children pool timing to 10 PM?';
+      op1 = 'Yes, extend hours';
+      op2 = 'No, safety hazard';
+      op3 = 'Neutral';
+      votesOp1 = 45;
+      votesOp2 = 50;
+      votesOp3 = 5;
+    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+      question = 'Should we install dynamic EV Chargers in all parking bays?';
+      op1 = 'Yes, urgently';
+      op2 = 'No, not required yet';
+      op3 = 'Undecided';
+      votesOp1 = 82;
+      votesOp2 = 12;
+      votesOp3 = 6;
+    }
+
+    int? votedIndex;
+
+    return StatefulBuilder(
+      builder: (context, setState) {
+        final hasVoted = votedIndex != null;
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.textPrimary.withValues(alpha: 0.03),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.how_to_vote_rounded, color: AppColors.primary, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Community Opinion Poll',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'Active 🗳️',
+                      style: TextStyle(color: AppColors.primary, fontSize: 9, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                question,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              if (!hasVoted) ...[
+                _buildPollOptionButton(op1, () {
+                  setState(() {
+                    votedIndex = 0;
+                  });
+                }),
+                const SizedBox(height: 8),
+                _buildPollOptionButton(op2, () {
+                  setState(() {
+                    votedIndex = 1;
+                  });
+                }),
+                const SizedBox(height: 8),
+                _buildPollOptionButton(op3, () {
+                  setState(() {
+                    votedIndex = 2;
+                  });
+                }),
+              ] else ...[
+                _buildPollResultRow(op1, votesOp1, votedIndex == 0),
+                const SizedBox(height: 10),
+                _buildPollResultRow(op2, votesOp2, votedIndex == 1),
+                const SizedBox(height: 10),
+                _buildPollResultRow(op3, votesOp3, votedIndex == 2),
+                const SizedBox(height: 16),
+                const Row(
+                  children: [
+                    Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Your vote has been cast. Thank you for voting!',
+                        style: TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPollOptionButton(String label, VoidCallback onTap) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: AppColors.border),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          alignment: Alignment.centerLeft,
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w500),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPollResultRow(String label, int percentage, bool isUserChoice) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isUserChoice ? FontWeight.bold : FontWeight.w500,
+                    color: isUserChoice ? AppColors.primary : AppColors.textPrimary,
+                  ),
+                ),
+                if (isUserChoice) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.check_circle, color: AppColors.primary, size: 14),
+                ],
+              ],
+            ),
+            Text(
+              '$percentage%',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: isUserChoice ? AppColors.primary : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            children: [
+              Container(
+                height: 8,
+                color: AppColors.background,
+              ),
+              FractionallySizedBox(
+                widthFactor: percentage / 100.0,
+                child: Container(
+                  height: 8,
+                  color: isUserChoice ? AppColors.primary : AppColors.textTertiary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 4. Urgent Emergency Helpdesk SOS Panel
+  Widget _buildEmergencyHelpdesk(BuildContext context, UserFlat activeFlat) {
+    String securityNo = '+91 98111 22222';
+    String liftNo = '1800 120 4545';
+    String plumberNo = '+91 95402 10291';
+    String electricianNo = '+91 93201 93821';
+
+    if (activeFlat.buildingName.contains('Green Valley')) {
+      securityNo = '+91 91444 55555';
+      liftNo = '1800 120 7777';
+      plumberNo = '+91 92831 92831';
+      electricianNo = '+91 91726 91726';
+    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+      securityNo = '+91 90111 90111';
+      liftNo = '1800 120 9000';
+      plumberNo = '+91 90432 90432';
+      electricianNo = '+91 90543 90543';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.textPrimary.withValues(alpha: 0.03),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: AppColors.errorLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.emergency_share_rounded, color: AppColors.error, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Urgent Helpdesk & SOS Contacts',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Quick-dial emergency services or local on-site technicians with a single tap.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5, height: 1.3),
+          ),
+          const SizedBox(height: 18),
+          
+          Row(
+            children: [
+              _buildHelpdeskButton(context, Icons.shield_rounded, Colors.orange, 'Security Gate', securityNo),
+              const SizedBox(width: 12),
+              _buildHelpdeskButton(context, Icons.elevator_rounded, Colors.blue, 'Lift Rescue', liftNo),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildHelpdeskButton(context, Icons.water_drop_rounded, Colors.cyan, 'Plumber SOS', plumberNo),
+              const SizedBox(width: 12),
+              _buildHelpdeskButton(context, Icons.bolt_rounded, Colors.amber, 'Electrician SOS', electricianNo),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHelpdeskButton(BuildContext context, IconData icon, Color color, String label, String number) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          showDialog(
+            context: context,
+            builder: (context) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
+                      child: Icon(icon, color: color, size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Confirm Dial', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Do you want to call the $label?', style: const TextStyle(color: AppColors.textPrimary, fontSize: 13.5)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.phone_in_talk, color: AppColors.primary, size: 16),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(number, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary), overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.bold)),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Row(
+                            children: [
+                              const Icon(Icons.phone_callback_rounded, color: Colors.white),
+                              const SizedBox(width: 12),
+                              Text('Simulating outgoing call to $number...', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                          backgroundColor: AppColors.success,
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Call Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 16),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.textPrimary), overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
+                    Text(number, style: const TextStyle(fontSize: 9.5, color: AppColors.textSecondary), overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

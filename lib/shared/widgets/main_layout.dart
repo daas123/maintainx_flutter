@@ -49,11 +49,6 @@ class MainLayout extends StatelessWidget {
               activeIcon: Icon(Icons.notifications),
               label: 'Notices',
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.folder_outlined),
-              activeIcon: Icon(Icons.folder),
-              label: 'Reports',
-            ),
           ],
         ),
       ),

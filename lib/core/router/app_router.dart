@@ -4,7 +4,6 @@ import 'package:maintain_x/features/dashboard/presentation/screens/dashboard_scr
 import 'package:maintain_x/features/billing/presentation/screens/billing_screen.dart';
 import 'package:maintain_x/features/expenses/presentation/screens/expenses_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notices_screen.dart';
-import 'package:maintain_x/features/reports/presentation/screens/reports_screen.dart';
 import 'package:maintain_x/shared/widgets/main_layout.dart';
 import 'package:maintain_x/features/auth/presentation/screens/login_screen.dart';
 import 'package:maintain_x/features/auth/presentation/screens/select_society_screen.dart';
@@ -20,13 +19,14 @@ import 'package:maintain_x/features/billing/presentation/screens/flat_detail_scr
 import 'package:maintain_x/features/expenses/presentation/screens/expense_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notice_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/create_notice_screen.dart';
+import 'package:maintain_x/features/committee/presentation/screens/committee_screen.dart';
+import 'package:maintain_x/features/events/presentation/screens/events_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorHomeKey = GlobalKey<NavigatorState>(debugLabel: 'homeShell');
 final GlobalKey<NavigatorState> _shellNavigatorBillingKey = GlobalKey<NavigatorState>(debugLabel: 'billingShell');
 final GlobalKey<NavigatorState> _shellNavigatorExpensesKey = GlobalKey<NavigatorState>(debugLabel: 'expensesShell');
 final GlobalKey<NavigatorState> _shellNavigatorNoticesKey = GlobalKey<NavigatorState>(debugLabel: 'noticesShell');
-final GlobalKey<NavigatorState> _shellNavigatorReportsKey = GlobalKey<NavigatorState>(debugLabel: 'reportsShell');
 
 class AppRouter {
   static final GoRouter router = GoRouter(
@@ -67,6 +67,14 @@ class AppRouter {
       GoRoute(
         path: '/ticket',
         builder: (context, state) => const TicketScreen(),
+      ),
+      GoRoute(
+        path: '/committee',
+        builder: (context, state) => const CommitteeScreen(),
+      ),
+      GoRoute(
+        path: '/events',
+        builder: (context, state) => const EventsScreen(),
       ),
       GoRoute(
         path: '/rules',
@@ -134,15 +142,6 @@ class AppRouter {
               GoRoute(
                 path: '/notices',
                 builder: (context, state) => const NoticesScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            navigatorKey: _shellNavigatorReportsKey,
-            routes: [
-              GoRoute(
-                path: '/reports',
-                builder: (context, state) => const ReportsScreen(),
               ),
             ],
           ),

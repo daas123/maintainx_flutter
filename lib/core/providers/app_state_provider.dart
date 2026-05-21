@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
+import 'package:maintain_x/models/society_event.dart';
+import 'package:maintain_x/models/committee_member.dart';
 
 class AppStateProvider extends ChangeNotifier {
   // User profile information
@@ -21,6 +23,151 @@ class AppStateProvider extends ChangeNotifier {
   // The list of user flats / building connections
   final List<UserFlat> _flats = [];
 
+  // Core Committee Members helper getter
+  List<CommitteeMember> get activeCommitteeMembers {
+    final building = activeFlat.buildingName;
+    if (building.contains('Residenta')) {
+      return [
+        CommitteeMember(
+          id: 'res_pres',
+          name: 'Dr. Neela Shah',
+          flatNo: 'A501',
+          designation: 'President',
+          phone: '+91 98555 66666',
+          email: 'neela.shah@residenta.com',
+        ),
+        CommitteeMember(
+          id: 'res_sec',
+          name: 'Amit Patil',
+          flatNo: 'A302',
+          designation: 'Secretary',
+          phone: '+91 98111 22222',
+          email: 'amit.patil@residenta.com',
+        ),
+        CommitteeMember(
+          id: 'res_tres',
+          name: 'Vikram Sawant',
+          flatNo: 'A105',
+          designation: 'Treasurer',
+          phone: '+91 98333 44445',
+          email: 'vikram.sawant@residenta.com',
+        ),
+      ];
+    } else if (building.contains('Green Valley')) {
+      return [
+        CommitteeMember(
+          id: 'gv_pres',
+          name: 'Rajeev Mehta',
+          flatNo: 'B802',
+          designation: 'President',
+          phone: '+91 91222 33333',
+          email: 'rajeev.mehta@greenvalley.com',
+        ),
+        CommitteeMember(
+          id: 'gv_sec',
+          name: 'Anita Sen',
+          flatNo: 'B401',
+          designation: 'Secretary',
+          phone: '+91 91444 55555',
+          email: 'anita.sen@greenvalley.com',
+        ),
+        CommitteeMember(
+          id: 'gv_tres',
+          name: 'Devendra Joshi',
+          flatNo: 'B204',
+          designation: 'Treasurer',
+          phone: '+91 91666 77777',
+          email: 'devendra.joshi@greenvalley.com',
+        ),
+      ];
+    } else {
+      return [
+        CommitteeMember(
+          id: 'st_pres',
+          name: 'Col. S.P. Sharma',
+          flatNo: 'C1401',
+          designation: 'President',
+          phone: '+91 90333 90333',
+          email: 'sp.sharma@sunrisetowers.com',
+        ),
+        CommitteeMember(
+          id: 'st_sec',
+          name: 'Karthik Naidu',
+          flatNo: 'C904',
+          designation: 'Secretary',
+          phone: '+91 90111 90111',
+          email: 'karthik.naidu@sunrisetowers.com',
+        ),
+        CommitteeMember(
+          id: 'st_tres',
+          name: 'Shalini Hegde',
+          flatNo: 'C1102',
+          designation: 'Treasurer',
+          phone: '+91 90222 90222',
+          email: 'shalini.hegde@sunrisetowers.com',
+        ),
+      ];
+    }
+  }
+
+  final List<SocietyEvent> _events = [
+    SocietyEvent(
+      id: 'diwali',
+      title: 'Diwali Cultural Night',
+      date: 'Oct 29, 2026',
+      time: '6:00 PM - 10:00 PM',
+      location: 'Main Clubhouse',
+      description: 'All residents are invited to the clubhouse to enjoy live music, dance performances, and a premium traditional dinner buffet.',
+      attendingCount: 42,
+      userRSVPStatus: 'none',
+      isUpcoming: true,
+    ),
+    SocietyEvent(
+      id: 'agm',
+      title: 'Annual General Meeting (AGM)',
+      date: 'Nov 05, 2026',
+      time: '10:00 AM - 1:00 PM',
+      location: 'Conference Room',
+      description: 'Review of the annual society expenses audit, maintenance budget adjustments, and voting for the new management committee.',
+      attendingCount: 18,
+      userRSVPStatus: 'none',
+      isUpcoming: true,
+    ),
+    SocietyEvent(
+      id: 'sports',
+      title: 'Monsoon Kids Sports Gala',
+      date: 'Nov 12, 2026',
+      time: '8:00 AM - 2:00 PM',
+      location: 'Central Lawn & Gardens',
+      description: 'Fun field games, relay races, and badminton matches for children under 16. Refreshments and medals will be provided.',
+      attendingCount: 24,
+      userRSVPStatus: 'none',
+      isUpcoming: true,
+    ),
+    SocietyEvent(
+      id: 'independence',
+      title: 'Independence Day Flag Hoisting',
+      date: 'Aug 15, 2026',
+      time: '9:00 AM - 11:30 AM',
+      location: 'Main Lawn flagpole',
+      description: 'Flag hoisting ceremony followed by patriotic songs by society kids, tea, and traditional breakfast sweets.',
+      attendingCount: 120,
+      userRSVPStatus: 'going',
+      isUpcoming: false,
+    ),
+    SocietyEvent(
+      id: 'blood',
+      title: 'Mega Blood Donation Camp',
+      date: 'Sep 03, 2026',
+      time: '10:00 AM - 4:00 PM',
+      location: 'Society Health Clinic',
+      description: 'In collaboration with Red Cross Society. Donors will receive healthy snacks and a donation certificate.',
+      attendingCount: 65,
+      userRSVPStatus: 'going',
+      isUpcoming: false,
+    ),
+  ];
+
   AppStateProvider() {
     _initializeDefaultFlats();
   }
@@ -28,6 +175,8 @@ class AppStateProvider extends ChangeNotifier {
   List<UserFlat> get flats => List.unmodifiable(_flats);
 
   UserFlat get activeFlat => _flats[_activeFlatIndex];
+
+  List<SocietyEvent> get events => List.unmodifiable(_events);
 
   void setProfileImagePath(String? path) {
     _profileImagePath = path;
@@ -173,6 +322,32 @@ class AppStateProvider extends ChangeNotifier {
             isRead: true,
           ),
         ],
+        paymentHistory: [
+          PaymentHistoryItem(
+            month: 'September 2023',
+            amount: '₹1,500',
+            paidDate: 'Sep 04, 2023',
+            transactionId: 'TXN98103829',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-RES-23-09',
+          ),
+          PaymentHistoryItem(
+            month: 'August 2023',
+            amount: '₹1,500',
+            paidDate: 'Aug 05, 2023',
+            transactionId: 'TXN97204928',
+            paymentMode: 'Net Banking',
+            receiptNo: 'REC-RES-23-08',
+          ),
+          PaymentHistoryItem(
+            month: 'July 2023',
+            amount: '₹1,500',
+            paidDate: 'Jul 03, 2023',
+            transactionId: 'TXN95901928',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-RES-23-07',
+          ),
+        ],
       ),
     );
 
@@ -293,6 +468,24 @@ class AppStateProvider extends ChangeNotifier {
             isRead: true,
           ),
         ],
+        paymentHistory: [
+          PaymentHistoryItem(
+            month: 'September 2023',
+            amount: '₹1,800',
+            paidDate: 'Sep 02, 2023',
+            transactionId: 'TXN73928190',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-GRN-23-09',
+          ),
+          PaymentHistoryItem(
+            month: 'August 2023',
+            amount: '₹1,800',
+            paidDate: 'Aug 04, 2023',
+            transactionId: 'TXN72901928',
+            paymentMode: 'Card',
+            receiptNo: 'REC-GRN-23-08',
+          ),
+        ],
       ),
     );
 
@@ -394,6 +587,32 @@ class AppStateProvider extends ChangeNotifier {
             isRead: false,
           ),
         ],
+        paymentHistory: [
+          PaymentHistoryItem(
+            month: 'September 2023',
+            amount: '₹2,200',
+            paidDate: 'Sep 05, 2023',
+            transactionId: 'TXN58291038',
+            paymentMode: 'Net Banking',
+            receiptNo: 'REC-SUN-23-09',
+          ),
+          PaymentHistoryItem(
+            month: 'August 2023',
+            amount: '₹2,200',
+            paidDate: 'Aug 05, 2023',
+            transactionId: 'TXN57291029',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-SUN-23-08',
+          ),
+          PaymentHistoryItem(
+            month: 'July 2023',
+            amount: '₹2,200',
+            paidDate: 'Jul 04, 2023',
+            transactionId: 'TXN56291018',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-SUN-23-07',
+          ),
+        ],
       ),
     );
   }
@@ -481,6 +700,7 @@ class AppStateProvider extends ChangeNotifier {
             isRead: false,
           ),
         ],
+        paymentHistory: [],
       ),
     );
     // Switch to the newly added flat automatically!
@@ -681,6 +901,101 @@ class AppStateProvider extends ChangeNotifier {
       activities: updatedActivities,
       notifications: updatedNotifications,
     );
+
+    notifyListeners();
+  }
+
+  // Raise a new maintenance ticket
+  void raiseMaintenanceTicket(String title, String type, String description, String priority) {
+    final active = activeFlat;
+    final ticketId = '#TK-${1000 + DateTime.now().millisecondsSinceEpoch % 9000}';
+
+    // Add activity log
+    final newActivity = ActivityItem(
+      icon: Icons.handyman,
+      color: priority == 'High' 
+          ? AppColors.error 
+          : (priority == 'Medium' ? Colors.orange : AppColors.primary),
+      title: 'Ticket Raised $ticketId',
+      subtitle: '$type: $title',
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    // Add notification card
+    final newNotification = AppNotification(
+      id: 'ticket_${DateTime.now().millisecondsSinceEpoch}',
+      title: 'New Support Ticket Raised',
+      description: 'Your ticket $ticketId ($type) has been registered with priority $priority.',
+      time: 'Just now',
+      icon: Icons.assignment_outlined,
+      iconColor: AppColors.primary,
+      bgColor: AppColors.primaryLight,
+      category: 'Maintenance',
+      isRead: false,
+    );
+    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      activities: updatedActivities,
+      notifications: updatedNotifications,
+    );
+    
+    notifyListeners();
+  }
+
+
+
+  // Toggle event RSVP status
+  void toggleEventRSVP(String eventId, String status) {
+    final eventIndex = _events.indexWhere((e) => e.id == eventId);
+    if (eventIndex == -1) return;
+
+    final event = _events[eventIndex];
+    final oldRSVP = event.userRSVPStatus;
+    
+    int newCount = event.attendingCount;
+    if (oldRSVP == 'going' && status != 'going') {
+      newCount = (newCount - 1).clamp(0, 10000);
+    } else if (oldRSVP != 'going' && status == 'going') {
+      newCount += 1;
+    }
+
+    _events[eventIndex] = event.copyWith(
+      userRSVPStatus: status,
+      attendingCount: newCount,
+    );
+
+    // Log to notification/activity
+    final active = activeFlat;
+    if (status == 'going') {
+      final newActivity = ActivityItem(
+        icon: Icons.star,
+        color: AppColors.primary,
+        title: 'RSVP: Attending Event',
+        subtitle: event.title,
+        date: 'Just now',
+      );
+      final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+      final newNotification = AppNotification(
+        id: 'rsvp_${DateTime.now().millisecondsSinceEpoch}',
+        title: 'RSVP Confirmed',
+        description: 'You are marked as attending: "${event.title}". See you there!',
+        time: 'Just now',
+        icon: Icons.star,
+        iconColor: AppColors.primary,
+        bgColor: AppColors.primaryLight,
+        category: 'Event',
+        isRead: false,
+      );
+      final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+      _flats[_activeFlatIndex] = active.copyWith(
+        activities: updatedActivities,
+        notifications: updatedNotifications,
+      );
+    }
 
     notifyListeners();
   }
