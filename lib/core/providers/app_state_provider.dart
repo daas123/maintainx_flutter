@@ -10,11 +10,13 @@ class AppStateProvider extends ChangeNotifier {
   String _userEmail = 'saad.v@example.com';
   String _userPhone = '+91 98765 43210';
   String? _profileImagePath;
+  bool _isAdminMode = false;
 
   String get userName => _userName;
   String get userEmail => _userEmail;
   String get userPhone => _userPhone;
   String? get profileImagePath => _profileImagePath;
+  bool get isAdminMode => _isAdminMode;
 
   // Selected flat tracking
   int _activeFlatIndex = 0;
@@ -348,6 +350,40 @@ class AppStateProvider extends ChangeNotifier {
             receiptNo: 'REC-RES-23-07',
           ),
         ],
+        tickets: [
+          MaintenanceTicket(
+            id: '#TK-1024',
+            title: 'Water seepage in bathroom ceiling',
+            category: 'Plumbing',
+            description: 'There is continuous dampness and water leaking from the flat above (A201) near the bathroom pipe junction.',
+            priority: 'High',
+            status: 'In Progress',
+            dateRaised: 'Yesterday, 02:30 PM',
+            assignedTechnician: 'Ramesh Kumar',
+            technicianPhone: '+91 99887 76655',
+          ),
+          MaintenanceTicket(
+            id: '#TK-0985',
+            title: 'Balcony light switch sparking',
+            category: 'Electrical',
+            description: 'The main toggle switch in the balcony is sparking when turned on. Needs urgent replacement of switch block.',
+            priority: 'Medium',
+            status: 'Resolved',
+            dateRaised: 'May 12, 2026',
+            assignedTechnician: 'Suresh Patil',
+            technicianPhone: '+91 98765 01234',
+          ),
+        ],
+        reservations: [
+          AmenityReservation(
+            id: '#RES-8392',
+            amenityName: 'Main Clubhouse',
+            date: 'May 25, 2026',
+            slot: '06:00 PM - 09:00 PM',
+            amount: '₹1,500',
+            status: 'Confirmed',
+          ),
+        ],
       ),
     );
 
@@ -486,6 +522,18 @@ class AppStateProvider extends ChangeNotifier {
             receiptNo: 'REC-GRN-23-08',
           ),
         ],
+        tickets: [
+          MaintenanceTicket(
+            id: '#TK-2035',
+            title: 'Elevator auto-door stuck repeatedly',
+            category: 'Other',
+            description: 'The automatic sliding doors of Lift B are stalling on the 5th floor. Needs servicing.',
+            priority: 'Medium',
+            status: 'Pending',
+            dateRaised: '2 days ago',
+          ),
+        ],
+        reservations: [],
       ),
     );
 
@@ -613,6 +661,8 @@ class AppStateProvider extends ChangeNotifier {
             receiptNo: 'REC-SUN-23-07',
           ),
         ],
+        tickets: [],
+        reservations: [],
       ),
     );
   }
@@ -701,6 +751,8 @@ class AppStateProvider extends ChangeNotifier {
           ),
         ],
         paymentHistory: [],
+        tickets: [],
+        reservations: [],
       ),
     );
     // Switch to the newly added flat automatically!
@@ -910,6 +962,17 @@ class AppStateProvider extends ChangeNotifier {
     final active = activeFlat;
     final ticketId = '#TK-${1000 + DateTime.now().millisecondsSinceEpoch % 9000}';
 
+    final newTicket = MaintenanceTicket(
+      id: ticketId,
+      title: title,
+      category: type,
+      description: description,
+      priority: priority,
+      status: 'Pending',
+      dateRaised: 'Today, Just now',
+    );
+    final updatedTickets = List<MaintenanceTicket>.from(active.tickets)..insert(0, newTicket);
+
     // Add activity log
     final newActivity = ActivityItem(
       icon: Icons.handyman,
@@ -937,6 +1000,55 @@ class AppStateProvider extends ChangeNotifier {
     final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
 
     _flats[_activeFlatIndex] = active.copyWith(
+      tickets: updatedTickets,
+      activities: updatedActivities,
+      notifications: updatedNotifications,
+    );
+    
+    notifyListeners();
+  }
+
+  // Book a new society amenity slot
+  void bookAmenitySlot(String amenityName, String date, String slot, String amount) {
+    final active = activeFlat;
+    final reservationId = '#RES-${1000 + DateTime.now().millisecondsSinceEpoch % 9000}';
+
+    final newReservation = AmenityReservation(
+      id: reservationId,
+      amenityName: amenityName,
+      date: date,
+      slot: slot,
+      amount: amount,
+      status: 'Confirmed',
+    );
+    final updatedReservations = List<AmenityReservation>.from(active.reservations)..insert(0, newReservation);
+
+    // Add activity log
+    final newActivity = ActivityItem(
+      icon: Icons.bookmark_added_rounded,
+      color: AppColors.success,
+      title: 'Amenity Booked',
+      subtitle: '$amenityName: $slot',
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    // Add notification card
+    final newNotification = AppNotification(
+      id: 'res_${DateTime.now().millisecondsSinceEpoch}',
+      title: 'Facility Booking Confirmed',
+      description: 'Your booking for $amenityName on $date ($slot) has been confirmed.',
+      time: 'Just now',
+      icon: Icons.bookmark_added_rounded,
+      iconColor: AppColors.success,
+      bgColor: AppColors.successLight,
+      category: 'Event',
+      isRead: false,
+    );
+    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      reservations: updatedReservations,
       activities: updatedActivities,
       notifications: updatedNotifications,
     );
@@ -996,6 +1108,155 @@ class AppStateProvider extends ChangeNotifier {
         notifications: updatedNotifications,
       );
     }
+
+    notifyListeners();
+  }
+
+  // Toggle Admin Mode
+  void toggleAdminMode() {
+    _isAdminMode = !_isAdminMode;
+    notifyListeners();
+  }
+
+  // Set Admin Mode directly
+  void setAdminMode(bool value) {
+    _isAdminMode = value;
+    notifyListeners();
+  }
+
+  // Add an expense to the active flat
+  void addExpenseItem(ExpenseItem item) {
+    final active = activeFlat;
+    final updatedExpenses = List<ExpenseItem>.from(active.expenses)..insert(0, item);
+    
+    // Log to activity
+    final newActivity = ActivityItem(
+      icon: Icons.receipt_long,
+      color: AppColors.primary,
+      title: 'Expense Added',
+      subtitle: '${item.title}: ${item.amount}',
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    // Log to notifications
+    final newNotification = AppNotification(
+      id: 'exp_${DateTime.now().millisecondsSinceEpoch}',
+      title: 'New Society Expense Added',
+      description: 'An expense of ${item.amount} was recorded for "${item.title}".',
+      time: 'Just now',
+      icon: Icons.receipt_long,
+      iconColor: AppColors.primary,
+      bgColor: AppColors.primaryLight,
+      category: 'Billing',
+      isRead: false,
+    );
+    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      expenses: updatedExpenses,
+      activities: updatedActivities,
+      notifications: updatedNotifications,
+    );
+    notifyListeners();
+  }
+
+  // Add rule
+  void addRule(String ruleText) {
+    final active = activeFlat;
+    final updatedRules = List<String>.from(active.rules)..add(ruleText);
+
+    // Log to activity
+    final newActivity = ActivityItem(
+      icon: Icons.gavel_rounded,
+      color: AppColors.warning,
+      title: 'Rule Added',
+      subtitle: ruleText.split(':')[0],
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      rules: updatedRules,
+      activities: updatedActivities,
+    );
+    notifyListeners();
+  }
+
+  // Delete rule
+  void deleteRule(int index) {
+    final active = activeFlat;
+    if (index < 0 || index >= active.rules.length) return;
+    
+    final removedRule = active.rules[index];
+    final updatedRules = List<String>.from(active.rules)..removeAt(index);
+
+    // Log to activity
+    final newActivity = ActivityItem(
+      icon: Icons.delete_outline,
+      color: AppColors.error,
+      title: 'Rule Removed',
+      subtitle: removedRule.split(':')[0],
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      rules: updatedRules,
+      activities: updatedActivities,
+    );
+    notifyListeners();
+  }
+
+  // Generate monthly bills for flat owners
+  void generateMonthlyBills(String monthName, int flatMaintenanceFee, int arrearsFee) {
+    final active = activeFlat;
+    
+    int total = flatMaintenanceFee + arrearsFee;
+    
+    String updatedDues = '₹${total.toString().replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+    String updatedCurrentDues = '₹${flatMaintenanceFee.toString().replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+    String updatedArrears = arrearsFee > 0 
+        ? '₹${arrearsFee.toString().replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}'
+        : '₹0';
+    String updatedArrearsMonth = arrearsFee > 0 ? 'Previous Balance' : '';
+    String updatedStatus = 'Unpaid';
+    String updatedDueDateText = 'Due in 15 days';
+
+    // Log to activity
+    final newActivity = ActivityItem(
+      icon: Icons.campaign,
+      color: AppColors.primary,
+      title: 'Monthly Bills Generated',
+      subtitle: 'Generated $updatedDues for $monthName',
+      date: 'Just now',
+    );
+    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+
+    // Log to notification
+    final newNotification = AppNotification(
+      id: 'gen_bill_${DateTime.now().millisecondsSinceEpoch}',
+      title: 'New Maintenance Bill Generated',
+      description: 'Maintenance dues of $updatedDues generated for $monthName for Flat ${active.flatNo}.',
+      time: 'Just now',
+      icon: Icons.receipt_long,
+      iconColor: AppColors.primary,
+      bgColor: AppColors.primaryLight,
+      category: 'Billing',
+      isRead: false,
+    );
+    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+
+    _flats[_activeFlatIndex] = active.copyWith(
+      dues: updatedDues,
+      currentDues: updatedCurrentDues,
+      arrears: updatedArrears,
+      arrearsMonth: updatedArrearsMonth,
+      status: updatedStatus,
+      dueDateText: updatedDueDateText,
+      activities: updatedActivities,
+      notifications: updatedNotifications,
+    );
 
     notifyListeners();
   }

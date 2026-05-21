@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class SearchSocietyScreen extends StatefulWidget {
   const SearchSocietyScreen({super.key});
@@ -108,6 +110,7 @@ class _SearchSocietyScreenState extends State<SearchSocietyScreen> {
     return GestureDetector(
       onTap: () {
         // Automatically proceed to login screen using selected role/society
+        Provider.of<AppStateProvider>(context, listen: false).setAdminMode(!isFlatOwner);
         context.push('/login');
       },
       child: Container(

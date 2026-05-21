@@ -16,11 +16,15 @@ import 'package:maintain_x/features/rules/presentation/screens/rules_screen.dart
 import 'package:maintain_x/features/profile/presentation/screens/profile_screen.dart';
 import 'package:maintain_x/features/dashboard/presentation/screens/notifications_screen.dart';
 import 'package:maintain_x/features/billing/presentation/screens/flat_detail_screen.dart';
+import 'package:maintain_x/features/billing/presentation/screens/bill_detail_screen.dart';
+import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/features/expenses/presentation/screens/expense_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notice_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/create_notice_screen.dart';
 import 'package:maintain_x/features/committee/presentation/screens/committee_screen.dart';
 import 'package:maintain_x/features/events/presentation/screens/events_screen.dart';
+import 'package:maintain_x/features/maintenance/presentation/screens/tickets_history_screen.dart';
+import 'package:maintain_x/features/amenities/presentation/screens/amenities_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorHomeKey = GlobalKey<NavigatorState>(debugLabel: 'homeShell');
@@ -81,6 +85,15 @@ class AppRouter {
         builder: (context, state) => const RulesScreen(),
       ),
       GoRoute(
+        path: '/tickets-history',
+        builder: (context, state) => const TicketsHistoryScreen(),
+      ),
+      GoRoute(
+        path: '/amenities',
+        builder: (context, state) => const AmenitiesScreen(),
+      ),
+
+      GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
@@ -91,6 +104,16 @@ class AppRouter {
       GoRoute(
         path: '/flat/:id',
         builder: (context, state) => FlatDetailScreen(flatId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/bill-detail',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>;
+          return BillDetailScreen(
+            payment: extra['payment'] as PaymentHistoryItem,
+            flat: extra['flat'] as UserFlat,
+          );
+        },
       ),
       GoRoute(
         path: '/expense/:title',

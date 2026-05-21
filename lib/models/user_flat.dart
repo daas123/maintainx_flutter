@@ -17,6 +17,8 @@ class UserFlat {
   final String currentDues;
   final String arrears;
   final String arrearsMonth;
+  final List<MaintenanceTicket> tickets;
+  final List<AmenityReservation> reservations;
 
   UserFlat({
     required this.flatNo,
@@ -35,6 +37,8 @@ class UserFlat {
     required this.currentDues,
     required this.arrears,
     required this.arrearsMonth,
+    this.tickets = const [],
+    this.reservations = const [],
   });
 
   UserFlat copyWith({
@@ -54,6 +58,8 @@ class UserFlat {
     String? currentDues,
     String? arrears,
     String? arrearsMonth,
+    List<MaintenanceTicket>? tickets,
+    List<AmenityReservation>? reservations,
   }) {
     return UserFlat(
       flatNo: flatNo ?? this.flatNo,
@@ -72,8 +78,76 @@ class UserFlat {
       currentDues: currentDues ?? this.currentDues,
       arrears: arrears ?? this.arrears,
       arrearsMonth: arrearsMonth ?? this.arrearsMonth,
+      tickets: tickets ?? this.tickets,
+      reservations: reservations ?? this.reservations,
     );
   }
+}
+
+class MaintenanceTicket {
+  final String id;
+  final String title;
+  final String category;
+  final String description;
+  final String priority; // 'Low', 'Medium', 'High'
+  final String status; // 'Pending', 'In Progress', 'Resolved'
+  final String dateRaised;
+  final String? assignedTechnician;
+  final String? technicianPhone;
+
+  MaintenanceTicket({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.description,
+    required this.priority,
+    required this.status,
+    required this.dateRaised,
+    this.assignedTechnician,
+    this.technicianPhone,
+  });
+
+  MaintenanceTicket copyWith({
+    String? id,
+    String? title,
+    String? category,
+    String? description,
+    String? priority,
+    String? status,
+    String? dateRaised,
+    String? assignedTechnician,
+    String? technicianPhone,
+  }) {
+    return MaintenanceTicket(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      description: description ?? this.description,
+      priority: priority ?? this.priority,
+      status: status ?? this.status,
+      dateRaised: dateRaised ?? this.dateRaised,
+      assignedTechnician: assignedTechnician ?? this.assignedTechnician,
+      technicianPhone: technicianPhone ?? this.technicianPhone,
+    );
+  }
+}
+
+class AmenityReservation {
+  final String id;
+  final String amenityName;
+  final String date;
+  final String slot;
+  final String amount;
+  final String status; // 'Confirmed', 'Pending'
+
+  AmenityReservation({
+    required this.id,
+    required this.amenityName,
+    required this.date,
+    required this.slot,
+    required this.amount,
+    required this.status,
+  });
 }
 
 class AppNotification {

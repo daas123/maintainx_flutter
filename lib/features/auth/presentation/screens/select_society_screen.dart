@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class SelectSocietyScreen extends StatefulWidget {
   const SelectSocietyScreen({super.key});
@@ -256,6 +258,7 @@ class _SelectSocietyScreenState extends State<SelectSocietyScreen> {
                 child: ElevatedButton(
                   onPressed: () {
                     if (_buildingCode.length == 6) {
+                      Provider.of<AppStateProvider>(context, listen: false).setAdminMode(!isFlatOwner);
                       context.push('/login');
                     } else {
                       ScaffoldMessenger.of(context).showSnackBar(

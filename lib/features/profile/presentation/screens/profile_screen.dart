@@ -41,6 +41,113 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Role Switcher Card
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 20),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: provider.isAdminMode
+                          ? [AppColors.primary, AppColors.primary.withValues(alpha: 0.85)]
+                          : [Colors.white, Colors.white],
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: provider.isAdminMode ? Colors.transparent : AppColors.border,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (provider.isAdminMode ? AppColors.primary : Colors.black)
+                            .withValues(alpha: 0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      )
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: provider.isAdminMode
+                              ? Colors.white.withValues(alpha: 0.2)
+                              : AppColors.primaryLight,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          provider.isAdminMode ? Icons.admin_panel_settings : Icons.home,
+                          color: provider.isAdminMode ? Colors.white : AppColors.primary,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              provider.isAdminMode ? 'Manager Console Active' : 'Resident View Active',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: provider.isAdminMode ? Colors.white : AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              provider.isAdminMode
+                                  ? 'Showing administrative controls & tools.'
+                                  : 'Showing dues, personal ledger & utilities.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: provider.isAdminMode
+                                    ? Colors.white.withValues(alpha: 0.8)
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: provider.isAdminMode,
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: Colors.white.withValues(alpha: 0.3),
+                        inactiveThumbColor: AppColors.primary,
+                        inactiveTrackColor: AppColors.primaryLight,
+                        onChanged: (val) {
+                          provider.setAdminMode(val);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Row(
+                                children: [
+                                  Icon(
+                                    val ? Icons.admin_panel_settings : Icons.home,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      val
+                                          ? 'Switched to Manager Console (Admin Mode)'
+                                          : 'Switched to Resident View',
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              backgroundColor: val ? AppColors.primary : AppColors.success,
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
                 // 1. Premium User Card
                 Container(
                   width: double.infinity,
@@ -110,13 +217,38 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text(
-                        provider.userName,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            provider.userName,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (provider.isAdminMode) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                              ),
+                              child: const Text(
+                                'ADMIN',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            )
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(

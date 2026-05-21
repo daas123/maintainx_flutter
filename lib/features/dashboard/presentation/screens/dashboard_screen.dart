@@ -58,11 +58,37 @@ class DashboardScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Hello, ${stateProvider.userName}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Hello, ${stateProvider.userName}',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (stateProvider.isAdminMode) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryLight,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                          ),
+                          child: const Text(
+                            'ADMIN ⚡',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   GestureDetector(
                     onTap: () => _showDashboardFlatSwitcher(context, stateProvider),
@@ -267,14 +293,23 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 _buildQuickAction(context, Icons.handyman, 'Raise Ticket', '/ticket'),
                 const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.assignment_ind_outlined, 'Committee', '/committee'),
+                _buildQuickAction(context, Icons.assignment_turned_in_rounded, 'Track Support', '/tickets-history'),
                 const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.menu_book, 'Rules', '/rules'),
+                _buildQuickAction(context, Icons.deck_rounded, 'Amenities', '/amenities'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                _buildQuickAction(context, Icons.people_alt_rounded, 'Committee', '/committee'),
+                const SizedBox(width: 16),
+                _buildQuickAction(context, Icons.gavel_rounded, 'Rules', '/rules'),
                 const SizedBox(width: 16),
                 _buildQuickAction(context, Icons.event, 'Events', '/events'),
               ],
             ),
             const SizedBox(height: 32),
+
             // Interactive Community Opinion Poll
             _buildCommunityOpinionPoll(context, activeFlat),
 
@@ -357,7 +392,13 @@ class DashboardScreen extends StatelessWidget {
               child: Icon(icon, color: AppColors.primary),
             ),
             const SizedBox(height: 8),
-            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary), textAlign: TextAlign.center),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -1935,7 +1976,9 @@ class DashboardScreen extends StatelessWidget {
                             children: [
                               const Icon(Icons.phone_callback_rounded, color: Colors.white),
                               const SizedBox(width: 12),
-                              Text('Simulating outgoing call to $number...', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Expanded(
+                                child: Text('Simulating outgoing call to $number...', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              ),
                             ],
                           ),
                           backgroundColor: AppColors.success,

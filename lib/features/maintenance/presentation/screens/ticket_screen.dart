@@ -151,6 +151,27 @@ class _TicketScreenState extends State<TicketScreen> {
                     backgroundColor: AppColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     padding: const EdgeInsets.symmetric(vertical: 14),
+                    elevation: 0,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(dialogCtx); // close dialog
+                    context.pushReplacement('/tickets-history');
+                  },
+                  child: const Text(
+                    'Track Support Status',
+                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   onPressed: () {
                     Navigator.pop(dialogCtx); // close dialog
@@ -158,7 +179,7 @@ class _TicketScreenState extends State<TicketScreen> {
                   },
                   child: const Text(
                     'Back to Dashboard',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                   ),
                 ),
               ),
