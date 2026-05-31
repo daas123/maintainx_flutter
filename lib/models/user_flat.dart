@@ -1,5 +1,41 @@
 import 'package:flutter/material.dart';
 
+class OutstandingDetail {
+  final String id;
+  final String month;
+  final String amount;
+  final String dueDate;
+  final String status; // 'Current', 'Overdue'
+
+  OutstandingDetail({
+    required this.id,
+    required this.month,
+    required this.amount,
+    required this.dueDate,
+    required this.status,
+  });
+
+  factory OutstandingDetail.fromJson(Map<String, dynamic> json) {
+    return OutstandingDetail(
+      id: json['id'] ?? '',
+      month: json['month'] ?? '',
+      amount: json['amount'] ?? '',
+      dueDate: json['dueDate'] ?? '',
+      status: json['status'] ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'month': month,
+      'amount': amount,
+      'dueDate': dueDate,
+      'status': status,
+    };
+  }
+}
+
 class UserFlat {
   final String flatNo;
   final String buildingName;
@@ -8,6 +44,7 @@ class UserFlat {
   final String dues;
   final String dueDateText;
   final String status; // 'Paid', 'Unpaid'
+  final String approvalStatus; // 'PENDING', 'APPROVED', 'REJECTED'
   final List<ExpenseItem> expenses;
   final List<NoticeItem> notices;
   final List<String> rules;
@@ -17,6 +54,7 @@ class UserFlat {
   final String currentDues;
   final String arrears;
   final String arrearsMonth;
+  final List<OutstandingDetail> outstandingDetails;
   final List<MaintenanceTicket> tickets;
   final List<AmenityReservation> reservations;
 
@@ -28,6 +66,7 @@ class UserFlat {
     required this.dues,
     required this.dueDateText,
     required this.status,
+    this.approvalStatus = 'APPROVED',
     required this.expenses,
     required this.notices,
     required this.rules,
@@ -37,6 +76,7 @@ class UserFlat {
     required this.currentDues,
     required this.arrears,
     required this.arrearsMonth,
+    this.outstandingDetails = const [],
     this.tickets = const [],
     this.reservations = const [],
   });
@@ -49,6 +89,7 @@ class UserFlat {
     String? dues,
     String? dueDateText,
     String? status,
+    String? approvalStatus,
     List<ExpenseItem>? expenses,
     List<NoticeItem>? notices,
     List<String>? rules,
@@ -58,6 +99,7 @@ class UserFlat {
     String? currentDues,
     String? arrears,
     String? arrearsMonth,
+    List<OutstandingDetail>? outstandingDetails,
     List<MaintenanceTicket>? tickets,
     List<AmenityReservation>? reservations,
   }) {
@@ -69,6 +111,7 @@ class UserFlat {
       dues: dues ?? this.dues,
       dueDateText: dueDateText ?? this.dueDateText,
       status: status ?? this.status,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
       expenses: expenses ?? this.expenses,
       notices: notices ?? this.notices,
       rules: rules ?? this.rules,
@@ -78,6 +121,7 @@ class UserFlat {
       currentDues: currentDues ?? this.currentDues,
       arrears: arrears ?? this.arrears,
       arrearsMonth: arrearsMonth ?? this.arrearsMonth,
+      outstandingDetails: outstandingDetails ?? this.outstandingDetails,
       tickets: tickets ?? this.tickets,
       reservations: reservations ?? this.reservations,
     );

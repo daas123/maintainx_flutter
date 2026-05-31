@@ -3,8 +3,13 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/models/society_event.dart';
 import 'package:maintain_x/models/committee_member.dart';
+import 'package:maintain_x/core/network/api_service.dart';
+import 'package:maintain_x/core/network/auth_service.dart';
 
 class AppStateProvider extends ChangeNotifier {
+  final ApiService _apiService = ApiService();
+  final AuthService _authService = AuthService();
+
   // User profile information
   String _userName = 'Saad';
   String _userEmail = 'saad.v@example.com';
@@ -172,11 +177,308 @@ class AppStateProvider extends ChangeNotifier {
 
   AppStateProvider() {
     _initializeDefaultFlats();
+    checkExistingSession();
+  }
+
+  // Dynamic Authentication actions
+  Future<bool> login(String emailOrPhone, String password) async {
+    try {
+      final response = await _authService.login(emailOrPhone, password);
+
+      if (response.data != null && response.data['success'] == true) {
+        final token = response.data['data']['token'];
+        final userJson = response.data['data']['user'];
+
+        await _apiService.saveToken(token);
+
+        _userName = userJson['name'] ?? '';
+        _userEmail = userJson['email'] ?? '';
+        _userPhone = userJson['phone'] ?? '';
+        _isAdminMode = userJson['role'] == 'ADMIN';
+
+        await fetchFlats();
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      print('[LOGIN ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<void> fetchFlats() async {
+    try {
+      final response = await _authService.getMyFlats();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> flatsJson = response.data['data'];
+        
+        _flats.clear();
+        for (var f in flatsJson) {
+          final List<dynamic> detailsJson = f['outstandingDetails'] ?? [];
+          final outstanding = detailsJson.map((d) => OutstandingDetail.fromJson(d)).toList();
+
+          _flats.add(
+            UserFlat(
+              flatNo: f['flatNo'] ?? 'N/A',
+              buildingName: f['buildingName'] ?? 'Unknown Building',
+              buildingCode: f['buildingCode'] ?? '',
+              city: f['city'] ?? '',
+              dues: f['dues'] ?? '₹0',
+              dueDateText: f['dueDateText'] ?? 'No Outstanding Dues',
+              status: f['status'] ?? 'Paid',
+              currentDues: f['currentDues'] ?? '₹0',
+              arrears: f['arrears'] ?? '₹0',
+              arrearsMonth: f['arrearsMonth'] ?? '',
+              outstandingDetails: outstanding,
+              expenses: _initializeMockExpenses(),
+              notices: _initializeMockNotices(),
+              rules: _initializeMockRules(),
+              activities: _initializeMockActivities(),
+              notifications: _initializeMockNotifications(),
+              paymentHistory: _initializeMockPaymentHistory(),
+              tickets: _initializeMockTickets(),
+              reservations: const [],
+            ),
+          );
+        }
+
+        // Find active flat index
+        _activeFlatIndex = 0;
+        for (int i = 0; i < flatsJson.length; i++) {
+          if (flatsJson[i]['isActive'] == true) {
+            _activeFlatIndex = i;
+            break;
+          }
+        }
+      }
+    } catch (e) {
+      print('[FETCH FLATS ERROR] $e');
+    }
+  }
+
+  Future<void> checkExistingSession() async {
+    try {
+      final token = await _apiService.getToken();
+      if (token != null) {
+        final response = await _authService.getProfile();
+        if (response.data != null && response.data['success'] == true) {
+          final userJson = response.data['data'];
+          _userName = userJson['name'] ?? '';
+          _userEmail = userJson['email'] ?? '';
+          _userPhone = userJson['phone'] ?? '';
+          _isAdminMode = userJson['role'] == 'ADMIN';
+
+          await fetchFlats();
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      print('[AUTO-LOGIN ERROR] $e');
+    }
+  }
+
+  Future<void> logout() async {
+    await _apiService.clearToken();
+    _userName = 'Saad';
+    _userEmail = 'saad.v@example.com';
+    _userPhone = '+91 98765 43210';
+    _isAdminMode = false;
+    _activeFlatIndex = 0;
+    _flats.clear();
+    _initializeDefaultFlats();
+    notifyListeners();
+  }
+
+  List<ExpenseItem> _initializeMockExpenses() {
+    return [
+      ExpenseItem(
+        icon: Icons.bolt,
+        title: 'Electricity Bill',
+        subtitle: 'Common areas & lifts',
+        amount: '₹45,000',
+        date: 'Paid on Oct 05',
+      ),
+      ExpenseItem(
+        icon: Icons.water_drop,
+        title: 'Water Supply',
+        subtitle: 'Municipal charges',
+        amount: '₹22,000',
+        date: 'Paid on Oct 08',
+      ),
+      ExpenseItem(
+        icon: Icons.cleaning_services,
+        title: 'Housekeeping',
+        subtitle: 'Monthly salary',
+        amount: '₹35,000',
+        date: 'Paid on Oct 01',
+      ),
+      ExpenseItem(
+        icon: Icons.elevator,
+        title: 'Elevator AMC',
+        subtitle: 'Quarterly maintenance',
+        amount: '₹15,000',
+        date: 'Due Oct 15',
+      ),
+    ];
+  }
+
+  List<NoticeItem> _initializeMockNotices() {
+    return [
+      NoticeItem(
+        tag: 'Urgent',
+        tagColor: AppColors.error,
+        tagBg: AppColors.errorLight,
+        date: 'Today, 10:00 AM',
+        title: 'Water Supply Interruption',
+        description: 'Water supply will be suspended tomorrow from 10 AM to 4 PM for overhead tank cleaning. Please store water accordingly.',
+      ),
+      NoticeItem(
+        tag: 'Maintenance',
+        tagColor: AppColors.warning,
+        tagBg: AppColors.warningLight,
+        date: 'Yesterday',
+        title: 'Lift A Servicing',
+        description: 'Lift A in the main wing will be under routine maintenance on Saturday. Please use Lift B.',
+      ),
+      NoticeItem(
+        tag: 'Event',
+        tagColor: AppColors.primary,
+        tagBg: AppColors.primaryLight,
+        date: 'Oct 10, 2023',
+        title: 'Diwali Celebration Meeting',
+        description: 'All residents are invited to the clubhouse to discuss the upcoming Diwali celebrations and cultural events.',
+      ),
+    ];
+  }
+
+  List<String> _initializeMockRules() {
+    return [
+      '1. Parking Rules: Park vehicles only in the designated slots allocated to your flat. Visitor parking is strictly for guests for a maximum of 4 hours.',
+      '2. Noise Restrictions: Avoid loud music and construction work between 10:00 PM and 7:00 AM to respect neighbors.',
+      '3. Waste Management: Segregate wet and dry waste before disposal. Trash is collected every morning at 8:00 AM.',
+    ];
+  }
+
+  List<ActivityItem> _initializeMockActivities() {
+    return [
+      ActivityItem(
+        icon: Icons.check_circle,
+        color: AppColors.success,
+        title: 'Maintenance Paid',
+        subtitle: 'Sep 2023 dues cleared',
+        date: 'Oct 02',
+      ),
+    ];
+  }
+
+  List<AppNotification> _initializeMockNotifications() {
+    return [
+      AppNotification(
+        id: 'res_1',
+        title: 'Water Supply Interruption',
+        description: 'Water supply will be suspended tomorrow from 10 AM to 4 PM for overhead tank cleaning.',
+        time: '10:00 AM',
+        icon: Icons.water_drop,
+        iconColor: AppColors.error,
+        bgColor: AppColors.errorLight,
+        category: 'Maintenance',
+        isRead: false,
+      ),
+    ];
+  }
+
+  List<PaymentHistoryItem> _initializeMockPaymentHistory() {
+    return [
+      PaymentHistoryItem(
+        month: 'September 2023',
+        amount: '₹1,500',
+        paidDate: 'Sep 04, 2023',
+        transactionId: 'TXN98103829',
+        paymentMode: 'UPI',
+        receiptNo: 'REC-RES-23-09',
+      ),
+    ];
+  }
+
+  List<MaintenanceTicket> _initializeMockTickets() {
+    return [
+      MaintenanceTicket(
+        id: '#TK-1024',
+        title: 'Water seepage in bathroom ceiling',
+        category: 'Plumbing',
+        description: 'There is continuous dampness and water leaking from the flat above.',
+        priority: 'High',
+        status: 'In Progress',
+        dateRaised: 'Yesterday, 02:30 PM',
+      ),
+    ];
   }
 
   List<UserFlat> get flats => List.unmodifiable(_flats);
 
-  UserFlat get activeFlat => _flats[_activeFlatIndex];
+  bool get hasApprovedFlat => _flats.any((f) => f.approvalStatus == 'APPROVED');
+
+  UserFlat get activeFlat {
+    if (_flats.isEmpty) {
+      return UserFlat(
+        flatNo: 'N/A',
+        buildingName: 'No Active Building',
+        buildingCode: '',
+        city: '',
+        dues: '₹0',
+        dueDateText: 'No Outstanding Dues',
+        status: 'Paid',
+        approvalStatus: 'PENDING',
+        expenses: const [],
+        notices: const [],
+        rules: const [],
+        activities: const [],
+        notifications: const [],
+        paymentHistory: const [],
+        currentDues: '₹0',
+        arrears: '₹0',
+        arrearsMonth: '',
+        outstandingDetails: const [],
+        tickets: const [],
+        reservations: const [],
+      );
+    }
+    // Try to find the active approved flat
+    final approvedFlats = _flats.where((f) => f.approvalStatus == 'APPROVED').toList();
+    if (approvedFlats.isEmpty) {
+      return _flats.first; // Fallback to first request (even if pending)
+    }
+    if (_activeFlatIndex < approvedFlats.length) {
+      return approvedFlats[_activeFlatIndex];
+    }
+    return approvedFlats.first;
+  }
+
+  Future<bool> requestJoinFlat(String buildingCode, String flatNo, String wing, String ownerName) async {
+    try {
+      final response = await _authService.joinFlat(buildingCode, flatNo, wing, ownerName);
+      if (response.data != null && response.data['success'] == true) {
+        await fetchFlats();
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      print('[REQUEST JOIN FLAT ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<List<dynamic>> searchSocieties(String query) async {
+    try {
+      final response = await _apiService.get('/societies', queryParameters: {'search': query});
+      if (response.data != null && response.data['success'] == true) {
+        return response.data['data'] as List<dynamic>;
+      }
+    } catch (e) {
+      print('[SEARCH SOCIETIES ERROR] $e');
+    }
+    return const [];
+  }
 
   List<SocietyEvent> get events => List.unmodifiable(_events);
 

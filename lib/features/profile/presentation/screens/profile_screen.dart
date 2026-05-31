@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
@@ -343,6 +344,24 @@ class ProfileScreen extends StatelessWidget {
 
                     return GestureDetector(
                       onTap: () {
+                        if (flat.approvalStatus == 'PENDING') {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Verification pending for this flat. Please wait for admin approval.'),
+                              backgroundColor: AppColors.warning,
+                            ),
+                          );
+                          return;
+                        }
+                        if (flat.approvalStatus == 'REJECTED') {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('This request has been rejected by the admin.'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                          return;
+                        }
                         if (!isActive) {
                           provider.switchActiveFlat(index);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -439,6 +458,52 @@ class ProfileScreen extends StatelessWidget {
                                   ],
                                 ),
                               )
+                            else if (flat.approvalStatus == 'PENDING')
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warningLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.hourglass_empty, color: AppColors.warning, size: 14),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Pending',
+                                      style: TextStyle(
+                                        color: AppColors.warning,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (flat.approvalStatus == 'REJECTED')
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.errorLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.cancel, color: AppColors.error, size: 14),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Rejected',
+                                      style: TextStyle(
+                                        color: AppColors.error,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
                             else
                               const Icon(
                                 Icons.chevron_right,
@@ -455,7 +520,7 @@ class ProfileScreen extends StatelessWidget {
                 // 4. Add Building Address Action Card (Dotted-Style Outlined Button)
                 const SizedBox(height: 8),
                 GestureDetector(
-                  onTap: () => _showAddFlatBottomSheet(context, provider),
+                  onTap: () => context.push('/search-society'),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 18),
@@ -646,192 +711,6 @@ class ProfileScreen extends StatelessWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-  // Beautiful Modal Bottom Sheet to Add building / flat address
-  void _showAddFlatBottomSheet(BuildContext context, AppStateProvider provider) {
-    final buildingController = TextEditingController();
-    final cityController = TextEditingController();
-    final flatController = TextEditingController();
-    final codeController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          padding: EdgeInsets.only(
-            top: 24,
-            left: 24,
-            right: 24,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-          ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Add Building Address / Flat',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
-                      onPressed: () => Navigator.pop(context),
-                    )
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Enter details of your other flat. It will be registered under your profile, allowing complete multi-tenant operations.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.4),
-                ),
-                const SizedBox(height: 20),
-
-                // Building Name Field
-                const Text('Building / Society Name', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: buildingController,
-                  decoration: InputDecoration(
-                    hintText: 'E.g. Sunrise Towers',
-                    prefixIcon: const Icon(Icons.business_outlined, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty ? 'Enter building name' : null,
-                ),
-                const SizedBox(height: 16),
-
-                Row(
-                  children: [
-                    // Flat Number Field
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Flat Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: flatController,
-                            decoration: InputDecoration(
-                              hintText: 'E.g. C1204',
-                              prefixIcon: const Icon(Icons.door_front_door_outlined, size: 20),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                            ),
-                            validator: (value) => value == null || value.trim().isEmpty ? 'Enter flat number' : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    // City Field
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('City', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: cityController,
-                            decoration: InputDecoration(
-                              hintText: 'E.g. Bangalore',
-                              prefixIcon: const Icon(Icons.location_on_outlined, size: 20),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                            ),
-                            validator: (value) => value == null || value.trim().isEmpty ? 'Enter city' : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // 6-digit Code Field
-                const Text('6-Digit Building Code', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: codeController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: InputDecoration(
-                    hintText: 'Enter 6-digit code',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
-                    counterText: '',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.border)),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) return 'Enter building code';
-                    if (value.trim().length != 6) return 'Code must be exactly 6 digits';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 28),
-
-                // Submit Button
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (formKey.currentState!.validate()) {
-                        provider.addFlat(
-                          buildingController.text.trim(),
-                          cityController.text.trim(),
-                          flatController.text.trim(),
-                          codeController.text.trim(),
-                        );
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Row(
-                              children: [
-                                const Icon(Icons.check_circle, color: Colors.white),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    '${buildingController.text.trim()} added! Active flat set to Flat ${flatController.text.trim()}.',
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            backgroundColor: AppColors.success,
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      backgroundColor: AppColors.primary,
-                    ),
-                    child: const Text('Add Flat & Activate', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                   ),
                 ),
               ],

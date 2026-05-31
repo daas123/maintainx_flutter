@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,26 +14,74 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool isMobileTab = true;
   bool isPasswordHidden = true;
+  final TextEditingController _loginController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _loginController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _handleLogin() async {
+    final loginValue = _loginController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (loginValue.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter all credentials.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final success = await Provider.of<AppStateProvider>(context, listen: false)
+          .login(loginValue, password);
+
+      if (success && mounted) {
+        final state = Provider.of<AppStateProvider>(context, listen: false);
+        if (state.hasApprovedFlat) {
+          context.go('/dashboard');
+        } else {
+          context.go('/verification');
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Invalid email/phone or password.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Login failed: ${err.toString()}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16.0),
-          child: GestureDetector(
-            onTap: () => context.pop(),
-            child: Container(
-              margin: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.arrow_back, size: 20),
-            ),
-          ),
-        ),
+        automaticallyImplyLeading: false,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16.0),
@@ -43,7 +93,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text('Help', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                child: const Text(
+                  'Help',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
               ),
             ),
           )
@@ -85,27 +138,6 @@ class _LoginScreenState extends State<LoginScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary, height: 1.4),
             ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: () => context.pop(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.apartment, size: 16, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    const Text('Building: 48 - -', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(width: 16),
-                    Icon(Icons.edit, size: 14, color: AppColors.textSecondary.withValues(alpha: 0.6)),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 32),
             Container(
               padding: const EdgeInsets.all(24),
@@ -126,7 +158,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => setState(() => isMobileTab = true),
+                            onTap: () {
+                              setState(() {
+                                isMobileTab = true;
+                                _loginController.clear();
+                              });
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
@@ -154,7 +191,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => setState(() => isMobileTab = false),
+                            onTap: () {
+                              setState(() {
+                                isMobileTab = false;
+                                _loginController.clear();
+                              });
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
@@ -184,7 +226,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(isMobileTab ? 'Mobile Number' : 'Email Address', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  Text(
+                    isMobileTab ? 'Mobile Number' : 'Email Address',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -194,8 +239,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: TextField(
+                      controller: _loginController,
+                      keyboardType: isMobileTab ? TextInputType.phone : TextInputType.emailAddress,
                       decoration: InputDecoration(
-                        icon: Icon(isMobileTab ? Icons.phone : Icons.email, color: AppColors.textSecondary, size: 20),
+                        icon: Icon(
+                          isMobileTab ? Icons.phone : Icons.email,
+                          color: AppColors.textSecondary,
+                          size: 20,
+                        ),
                         hintText: isMobileTab ? 'Enter your mobile number' : 'Enter your email address',
                         hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 14),
                         border: InputBorder.none,
@@ -206,8 +257,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Password', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text('Forgot?', style: TextStyle(fontSize: 10, color: AppColors.textSecondary.withValues(alpha: 0.8))),
+                      const Text(
+                        'Password',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      Text(
+                        'Forgot?',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.textSecondary.withValues(alpha: 0.8),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -219,6 +279,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: TextField(
+                      controller: _passwordController,
                       obscureText: isPasswordHidden,
                       decoration: InputDecoration(
                         icon: const Icon(Icons.lock, color: AppColors.textSecondary, size: 20),
@@ -242,7 +303,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Expanded(child: Divider()),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text('OR', style: TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          'OR',
+                          style: TextStyle(
+                            color: AppColors.textTertiary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                       const Expanded(child: Divider()),
                     ],
@@ -262,7 +330,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Icon(Icons.chat_bubble_outline, color: AppColors.textPrimary, size: 18),
                           SizedBox(width: 8),
-                          Text('Login with OTP', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+                          Text(
+                            'Login with OTP',
+                            style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+                          ),
                         ],
                       ),
                     ),
@@ -279,15 +350,24 @@ class _LoginScreenState extends State<LoginScreen> {
           child: SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () => context.go('/dashboard'), // Fix route to dashboard
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text('Log In'),
-                  SizedBox(width: 8),
-                  Icon(Icons.arrow_forward, size: 18),
-                ],
-              ),
+              onPressed: _isLoading ? null : _handleLogin,
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('Log In'),
+                        SizedBox(width: 8),
+                        Icon(Icons.arrow_forward, size: 18),
+                      ],
+                    ),
             ),
           ),
         ),

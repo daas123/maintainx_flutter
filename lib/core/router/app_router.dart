@@ -6,10 +6,11 @@ import 'package:maintain_x/features/expenses/presentation/screens/expenses_scree
 import 'package:maintain_x/features/notices/presentation/screens/notices_screen.dart';
 import 'package:maintain_x/shared/widgets/main_layout.dart';
 import 'package:maintain_x/features/auth/presentation/screens/login_screen.dart';
-import 'package:maintain_x/features/auth/presentation/screens/select_society_screen.dart';
 import 'package:maintain_x/features/auth/presentation/screens/help_screen.dart';
-import 'package:maintain_x/features/auth/presentation/screens/search_society_screen.dart';
 import 'package:maintain_x/features/auth/presentation/screens/otp_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/verification_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/search_society_screen.dart';
+import 'package:maintain_x/features/auth/presentation/screens/join_flat_screen.dart';
 import 'package:maintain_x/features/payments/presentation/screens/payment_screen.dart';
 import 'package:maintain_x/features/maintenance/presentation/screens/ticket_screen.dart';
 import 'package:maintain_x/features/rules/presentation/screens/rules_screen.dart';
@@ -35,12 +36,8 @@ final GlobalKey<NavigatorState> _shellNavigatorNoticesKey = GlobalKey<NavigatorS
 class AppRouter {
   static final GoRouter router = GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/select-society',
+    initialLocation: '/login',
     routes: [
-      GoRoute(
-        path: '/select-society',
-        builder: (context, state) => const SelectSocietyScreen(),
-      ),
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
@@ -54,8 +51,23 @@ class AppRouter {
         builder: (context, state) => const HelpScreen(),
       ),
       GoRoute(
+        path: '/verification',
+        builder: (context, state) => const VerificationScreen(),
+      ),
+      GoRoute(
         path: '/search-society',
         builder: (context, state) => const SearchSocietyScreen(),
+      ),
+      GoRoute(
+        path: '/join-flat',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>;
+          return JoinFlatScreen(
+            societyId: extra['societyId'] as int,
+            buildingName: extra['buildingName'] as String,
+            buildingCode: extra['buildingCode'] as String,
+          );
+        },
       ),
       GoRoute(
         path: '/payment',
