@@ -18,6 +18,14 @@ class _BillingScreenState extends State<BillingScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppStateProvider>().fetchBills();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -99,182 +107,187 @@ class _BillingScreenState extends State<BillingScreen> {
           ],
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Maintenance Dues',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Track monthly maintenance bills, view past paid transaction records, and access verified digital receipts.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 24),
-
-            // Dues Card Section OR Admin Console Section
-            stateProvider.isAdminMode
-                ? _buildAdminBillingConsole(context, stateProvider, activeFlat)
-                : _buildDuesCard(context, activeFlat),
-
-            const SizedBox(height: 36),
-
-            // Payment History Section Title
-            const Row(
-              children: [
-                Icon(Icons.history_rounded, color: AppColors.textPrimary, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Past Payments History',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Receipts Search Bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border),
+      body: RefreshIndicator(
+        onRefresh: () => stateProvider.fetchBills(),
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Maintenance Dues',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
               ),
-              child: Row(
+              const SizedBox(height: 6),
+              const Text(
+                'Track monthly maintenance bills, view past paid transaction records, and access verified digital receipts.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 24),
+  
+              // Dues Card Section OR Admin Console Section
+              stateProvider.isAdminMode
+                  ? _buildAdminBillingConsole(context, stateProvider, activeFlat)
+                  : _buildDuesCard(context, activeFlat),
+  
+              const SizedBox(height: 36),
+  
+              // Payment History Section Title
+              const Row(
                 children: [
-                  const Icon(Icons.search_rounded, color: AppColors.textTertiary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: const InputDecoration(
-                        hintText: 'Search by month, TXN, mode, or amount...',
-                        hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 13),
-                        border: InputBorder.none,
-                      ),
-                      onChanged: (val) {
-                        setState(() {
-                          _searchQuery = val.trim();
-                        });
-                      },
-                    ),
+                  Icon(Icons.history_rounded, color: AppColors.textPrimary, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Past Payments History',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                   ),
-                  if (_searchQuery.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _searchController.clear();
-                        setState(() {
-                          _searchQuery = '';
-                        });
-                      },
-                      child: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 18),
-                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Dynamic Year Folders Strip
-            if (availableYears.length > 1) ...[
-              SizedBox(
-                height: 38,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: availableYears.length,
-                  itemBuilder: (context, index) {
-                    final year = availableYears[index];
-                    final isSelected = _selectedYear == year;
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedYear = year;
-                        });
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.primaryLight : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected ? AppColors.primary : AppColors.border,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              year == 'All' ? Icons.folder_open_rounded : Icons.folder_rounded,
-                              size: 14,
-                              color: isSelected ? AppColors.primary : AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              year == 'All' ? 'All Years' : year,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: isSelected ? AppColors.primary : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-
-            if (filteredHistory.isEmpty)
+              const SizedBox(height: 16),
+  
+              // Receipts Search Bar
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.border),
                 ),
-                child: Column(
+                child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryLight,
-                        shape: BoxShape.circle,
+                    const Icon(Icons.search_rounded, color: AppColors.textTertiary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: const InputDecoration(
+                          hintText: 'Search by month, TXN, mode, or amount...',
+                          hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                          border: InputBorder.none,
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            _searchQuery = val.trim();
+                          });
+                        },
                       ),
-                      child: const Icon(Icons.history_rounded, color: AppColors.primary, size: 26),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No Matching Receipts',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Try adjusting your search queries or year folder filters.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.4),
-                    ),
+                    if (_searchQuery.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                          });
+                        },
+                        child: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 18),
+                      ),
                   ],
                 ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: filteredHistory.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final payment = filteredHistory[index];
-                  return _buildPaymentRow(context, payment, activeFlat);
-                },
               ),
-            const SizedBox(height: 40),
-          ],
+              const SizedBox(height: 16),
+  
+              // Dynamic Year Folders Strip
+              if (availableYears.length > 1) ...[
+                SizedBox(
+                  height: 38,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: availableYears.length,
+                    itemBuilder: (context, index) {
+                      final year = availableYears[index];
+                      final isSelected = _selectedYear == year;
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _selectedYear = year;
+                          });
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: isSelected ? AppColors.primaryLight : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? AppColors.primary : AppColors.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                year == 'All' ? Icons.folder_open_rounded : Icons.folder_rounded,
+                                size: 14,
+                                color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                year == 'All' ? 'All Years' : year,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+  
+              if (filteredHistory.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primaryLight,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.history_rounded, color: AppColors.primary, size: 26),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'No Matching Receipts',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Try adjusting your search queries or year folder filters.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.4),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: filteredHistory.length,
+                  separatorBuilder: (context, index) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final payment = filteredHistory[index];
+                    return _buildPaymentRow(context, payment, activeFlat);
+                  },
+                ),
+              const SizedBox(height: 40),
+            ],
+          ),
         ),
       ),
     );

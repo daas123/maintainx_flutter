@@ -26,12 +26,22 @@ import 'package:maintain_x/features/committee/presentation/screens/committee_scr
 import 'package:maintain_x/features/events/presentation/screens/events_screen.dart';
 import 'package:maintain_x/features/maintenance/presentation/screens/tickets_history_screen.dart';
 import 'package:maintain_x/features/amenities/presentation/screens/amenities_screen.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_layout.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_billing_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_expenses_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_controls_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorHomeKey = GlobalKey<NavigatorState>(debugLabel: 'homeShell');
 final GlobalKey<NavigatorState> _shellNavigatorBillingKey = GlobalKey<NavigatorState>(debugLabel: 'billingShell');
 final GlobalKey<NavigatorState> _shellNavigatorExpensesKey = GlobalKey<NavigatorState>(debugLabel: 'expensesShell');
-final GlobalKey<NavigatorState> _shellNavigatorNoticesKey = GlobalKey<NavigatorState>(debugLabel: 'noticesShell');
+final GlobalKey<NavigatorState> _shellNavigatorProfileKey = GlobalKey<NavigatorState>(debugLabel: 'profileShell');
+
+final GlobalKey<NavigatorState> _shellNavigatorAdminHomeKey = GlobalKey<NavigatorState>(debugLabel: 'adminHomeShell');
+final GlobalKey<NavigatorState> _shellNavigatorAdminBillingKey = GlobalKey<NavigatorState>(debugLabel: 'adminBillingShell');
+final GlobalKey<NavigatorState> _shellNavigatorAdminExpensesKey = GlobalKey<NavigatorState>(debugLabel: 'adminExpensesShell');
+final GlobalKey<NavigatorState> _shellNavigatorAdminControlsKey = GlobalKey<NavigatorState>(debugLabel: 'adminControlsShell');
 
 class AppRouter {
   static final GoRouter router = GoRouter(
@@ -106,8 +116,8 @@ class AppRouter {
       ),
 
       GoRoute(
-        path: '/profile',
-        builder: (context, state) => const ProfileScreen(),
+        path: '/notices',
+        builder: (context, state) => const NoticesScreen(),
       ),
       GoRoute(
         path: '/notifications',
@@ -172,11 +182,54 @@ class AppRouter {
             ],
           ),
           StatefulShellBranch(
-            navigatorKey: _shellNavigatorNoticesKey,
+            navigatorKey: _shellNavigatorProfileKey,
             routes: [
               GoRoute(
-                path: '/notices',
-                builder: (context, state) => const NoticesScreen(),
+                path: '/profile',
+                builder: (context, state) => const ProfileScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AdminLayout(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorAdminHomeKey,
+            routes: [
+              GoRoute(
+                path: '/admin/dashboard',
+                builder: (context, state) => const AdminDashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorAdminBillingKey,
+            routes: [
+              GoRoute(
+                path: '/admin/billing',
+                builder: (context, state) => const AdminBillingScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorAdminExpensesKey,
+            routes: [
+              GoRoute(
+                path: '/admin/expenses',
+                builder: (context, state) => const AdminExpensesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorAdminControlsKey,
+            routes: [
+              GoRoute(
+                path: '/admin/controls',
+                builder: (context, state) => const AdminControlsScreen(),
               ),
             ],
           ),

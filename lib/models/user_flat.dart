@@ -37,6 +37,7 @@ class OutstandingDetail {
 }
 
 class UserFlat {
+  final String? flatId;
   final String flatNo;
   final String buildingName;
   final String buildingCode;
@@ -59,6 +60,7 @@ class UserFlat {
   final List<AmenityReservation> reservations;
 
   UserFlat({
+    this.flatId,
     required this.flatNo,
     required this.buildingName,
     required this.buildingCode,
@@ -82,6 +84,7 @@ class UserFlat {
   });
 
   UserFlat copyWith({
+    String? flatId,
     String? flatNo,
     String? buildingName,
     String? buildingCode,
@@ -104,6 +107,7 @@ class UserFlat {
     List<AmenityReservation>? reservations,
   }) {
     return UserFlat(
+      flatId: flatId ?? this.flatId,
       flatNo: flatNo ?? this.flatNo,
       buildingName: buildingName ?? this.buildingName,
       buildingCode: buildingCode ?? this.buildingCode,

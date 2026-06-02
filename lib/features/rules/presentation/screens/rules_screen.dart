@@ -3,8 +3,21 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 
-class RulesScreen extends StatelessWidget {
+class RulesScreen extends StatefulWidget {
   const RulesScreen({super.key});
+
+  @override
+  State<RulesScreen> createState() => _RulesScreenState();
+}
+
+class _RulesScreenState extends State<RulesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppStateProvider>().fetchRules();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -16,30 +29,40 @@ class RulesScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Society Rules'),
       ),
-      body: activeFlat.rules.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(40.0),
-                child: Text(
-                  'No rules published for this building.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(20),
-              itemCount: activeFlat.rules.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final rule = activeFlat.rules[index];
-                final parts = rule.split(':');
-                final title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
-                final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+      body: RefreshIndicator(
+        onRefresh: () => stateProvider.fetchRules(),
+        color: AppColors.primary,
+        child: activeFlat.rules.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [
+                  Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(40.0),
+                      child: Text(
+                        'No rules published for this building.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                ],
+              )
+            : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                itemCount: activeFlat.rules.length,
+                separatorBuilder: (context, index) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final rule = activeFlat.rules[index];
+                  final parts = rule.split(':');
+                  final title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
+                  final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
 
-                return _buildRuleItem(context, index, title, description, stateProvider);
-              },
-            ),
+                  return _buildRuleItem(context, index, title, description, stateProvider);
+                },
+              ),
+      ),
       floatingActionButton: stateProvider.isAdminMode
           ? FloatingActionButton.extended(
               onPressed: () => _showAddRuleBottomSheet(context, stateProvider),

@@ -5,10 +5,72 @@ import 'package:maintain_x/models/society_event.dart';
 import 'package:maintain_x/models/committee_member.dart';
 import 'package:maintain_x/core/network/api_service.dart';
 import 'package:maintain_x/core/network/auth_service.dart';
+import 'package:maintain_x/core/network/dashboard_service.dart';
+import 'package:maintain_x/core/network/notice_service.dart';
+import 'package:maintain_x/core/network/expense_service.dart';
+import 'package:maintain_x/core/network/payment_service.dart';
+import 'package:maintain_x/core/network/rule_service.dart';
+import 'package:maintain_x/core/network/bill_service.dart';
+import 'package:maintain_x/core/network/help_service.dart';
 
 class AppStateProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
   final AuthService _authService = AuthService();
+  final DashboardService _dashboardService = DashboardService();
+  final NoticeService _noticeService = NoticeService();
+  final ExpenseService _expenseService = ExpenseService();
+  final PaymentService _paymentService = PaymentService();
+  final RuleService _ruleService = RuleService();
+  final BillService _billService = BillService();
+  final HelpService _helpService = HelpService();
+
+  // Dynamic state management variables
+  Map<String, dynamic>? _dashboardData;
+  Map<String, dynamic>? get dashboardData => _dashboardData;
+  
+  bool _isDashboardLoading = false;
+  bool get isDashboardLoading => _isDashboardLoading;
+
+  List<String> _rules = [];
+  List<String> get rules => _rules;
+  List<dynamic> _rawRules = [];
+  bool _isRulesLoading = false;
+  bool get isRulesLoading => _isRulesLoading;
+
+  List<NoticeItem> _notices = [];
+  List<NoticeItem> get notices => _notices;
+  List<dynamic> _rawNotices = [];
+  List<dynamic> get rawNotices => _rawNotices;
+  bool _isNoticesLoading = false;
+  bool get isNoticesLoading => _isNoticesLoading;
+
+  List<ExpenseItem> _expenses = [];
+  List<ExpenseItem> get expenses => _expenses;
+  bool _isExpensesLoading = false;
+  bool get isExpensesLoading => _isExpensesLoading;
+
+  List<OutstandingDetail> _bills = [];
+  List<OutstandingDetail> get bills => _bills;
+  bool _isBillsLoading = false;
+  bool get isBillsLoading => _isBillsLoading;
+
+  // Admin-specific state variables
+  List<dynamic> _pendingRequests = [];
+  List<dynamic> get pendingRequests => _pendingRequests;
+  bool _isPendingRequestsLoading = false;
+  bool get isPendingRequestsLoading => _isPendingRequestsLoading;
+
+  List<dynamic> _adminBills = [];
+  List<dynamic> get adminBills => _adminBills;
+  Map<String, dynamic>? _adminBillsSummary;
+  Map<String, dynamic>? get adminBillsSummary => _adminBillsSummary;
+  bool _isAdminBillsLoading = false;
+  bool get isAdminBillsLoading => _isAdminBillsLoading;
+
+  List<dynamic> _adminFlats = [];
+  List<dynamic> get adminFlats => _adminFlats;
+  bool _isAdminFlatsLoading = false;
+  bool get isAdminFlatsLoading => _isAdminFlatsLoading;
 
   // User profile information
   String _userName = 'Saad';
@@ -219,6 +281,7 @@ class AppStateProvider extends ChangeNotifier {
 
           _flats.add(
             UserFlat(
+              flatId: f['flatId']?.toString(),
               flatNo: f['flatNo'] ?? 'N/A',
               buildingName: f['buildingName'] ?? 'Unknown Building',
               buildingCode: f['buildingCode'] ?? '',
@@ -226,6 +289,7 @@ class AppStateProvider extends ChangeNotifier {
               dues: f['dues'] ?? '₹0',
               dueDateText: f['dueDateText'] ?? 'No Outstanding Dues',
               status: f['status'] ?? 'Paid',
+              approvalStatus: f['approvalStatus'] ?? 'APPROVED',
               currentDues: f['currentDues'] ?? '₹0',
               arrears: f['arrears'] ?? '₹0',
               arrearsMonth: f['arrearsMonth'] ?? '',
@@ -250,10 +314,234 @@ class AppStateProvider extends ChangeNotifier {
             break;
           }
         }
+
+        // Trigger real database fetches immediately
+        fetchDashboard();
+        fetchRules();
+        fetchNotices();
+        fetchExpenses();
+        fetchBills();
       }
     } catch (e) {
       print('[FETCH FLATS ERROR] $e');
     }
+  }
+
+  Future<void> fetchDashboard() async {
+    _isDashboardLoading = true;
+    notifyListeners();
+    try {
+      final response = await _dashboardService.getDashboardData();
+      if (response.data != null && response.data['success'] == true) {
+        _dashboardData = response.data['data'];
+        
+        if (_dashboardData != null) {
+          final active = activeFlat;
+          
+          // Format notices inside dashboard
+          final List<dynamic> annJson = _dashboardData!['announcements'] ?? [];
+          final formattedNotices = annJson.map((n) {
+            Color tagColor = AppColors.primary;
+            Color tagBg = AppColors.primaryLight;
+            if (n['tag'] == 'Urgent') {
+              tagColor = AppColors.error;
+              tagBg = AppColors.errorLight;
+            } else if (n['tag'] == 'Maintenance') {
+              tagColor = AppColors.warning;
+              tagBg = AppColors.warningLight;
+            }
+            return NoticeItem(
+              tag: n['tag'] ?? 'Notice',
+              tagColor: tagColor,
+              tagBg: tagBg,
+              date: n['timestamp'] ?? 'Today',
+              title: n['title'] ?? '',
+              description: n['description'] ?? '',
+            );
+          }).toList();
+          
+          final idx = activeFlatIndex;
+          if (idx >= 0 && idx < _flats.length) {
+            _flats[idx] = active.copyWith(notices: formattedNotices);
+          }
+        }
+      }
+    } catch (e) {
+      print('[FETCH DASHBOARD ERROR] $e');
+    } finally {
+      _isDashboardLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchRules() async {
+    _isRulesLoading = true;
+    notifyListeners();
+    try {
+      final response = await _ruleService.getRules();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> data = response.data['data'] ?? [];
+        _rawRules = data;
+        _rules = data.map((r) => "${r['title']}: ${r['description']}").toList();
+        
+        final idx = activeFlatIndex;
+        if (idx >= 0 && idx < _flats.length) {
+          _flats[idx] = _flats[idx].copyWith(rules: _rules);
+        }
+      }
+    } catch (e) {
+      print('[FETCH RULES ERROR] $e');
+    } finally {
+      _isRulesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchNotices() async {
+    _isNoticesLoading = true;
+    notifyListeners();
+    try {
+      final response = await _noticeService.getNotices();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> data = response.data['data'] ?? [];
+        _rawNotices = data;
+        _notices = data.map((n) {
+          Color tagColor = AppColors.primary;
+          Color tagBg = AppColors.primaryLight;
+          String typeStr = n['type'] ?? 'NOTICE';
+          
+          if (typeStr == 'ALERT') {
+            tagColor = AppColors.error;
+            tagBg = AppColors.errorLight;
+          } else if (typeStr == 'ANNOUNCEMENT') {
+            tagColor = AppColors.warning;
+            tagBg = AppColors.warningLight;
+          }
+
+          String timestamp = 'Today';
+          final createdAtStr = n['createdAt'];
+          if (createdAtStr != null) {
+            final date = DateTime.parse(createdAtStr);
+            final diff = DateTime.now().difference(date);
+            if (diff.inDays == 0) {
+              timestamp = 'Today';
+            } else if (diff.inDays == 1) {
+              timestamp = 'Yesterday';
+            } else {
+              timestamp = '${date.day}/${date.month}/${date.year}';
+            }
+          }
+
+          return NoticeItem(
+            tag: typeStr == 'ALERT' ? 'Urgent' : typeStr == 'ANNOUNCEMENT' ? 'Maintenance' : 'Event',
+            tagColor: tagColor,
+            tagBg: tagBg,
+            date: timestamp,
+            title: n['title'] ?? '',
+            description: n['body'] ?? '',
+          );
+        }).toList();
+
+        final idx = activeFlatIndex;
+        if (idx >= 0 && idx < _flats.length) {
+          _flats[idx] = _flats[idx].copyWith(notices: _notices);
+        }
+      }
+    } catch (e) {
+      print('[FETCH NOTICES ERROR] $e');
+    } finally {
+      _isNoticesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchExpenses() async {
+    _isExpensesLoading = true;
+    notifyListeners();
+    try {
+      final response = await _expenseService.getExpenses();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> data = response.data['data'] ?? [];
+        _expenses = data.map((e) {
+          IconData icon = Icons.bolt;
+          String cat = e['category'] ?? 'OTHER';
+          if (cat == 'WATER') icon = Icons.water_drop;
+          else if (cat == 'CLEANING') icon = Icons.cleaning_services;
+          else if (cat == 'SECURITY') icon = Icons.security;
+          else if (cat == 'LIFT' || cat == 'AMC') icon = Icons.elevator;
+          else if (cat == 'REPAIRS') icon = Icons.build;
+
+          final amt = _parseFloat(e['amount']) ?? 0.0;
+          final formattedAmt = '₹${amt.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+
+          String dateStr = 'Paid';
+          final mInt = e['month'] ?? 10;
+          final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          dateStr = 'Paid on ${months[mInt - 1]} ${e['year'] ?? 2023}';
+
+          return ExpenseItem(
+            icon: icon,
+            title: '${e['category'] ?? 'Society'} Expense',
+            subtitle: e['description'] ?? 'Routine building charge',
+            amount: formattedAmt,
+            date: dateStr,
+          );
+        }).toList();
+
+        final idx = activeFlatIndex;
+        if (idx >= 0 && idx < _flats.length) {
+          _flats[idx] = _flats[idx].copyWith(expenses: _expenses);
+        }
+      }
+    } catch (e) {
+      print('[FETCH EXPENSES ERROR] $e');
+    } finally {
+      _isExpensesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchBills() async {
+    _isBillsLoading = true;
+    notifyListeners();
+    try {
+      final response = await _billService.getMyBills();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> data = response.data['data'] ?? [];
+        _bills = data.map((b) => OutstandingDetail.fromJson(b)).toList();
+        
+        final idx = activeFlatIndex;
+        if (idx >= 0 && idx < _flats.length) {
+          _flats[idx] = _flats[idx].copyWith(outstandingDetails: _bills);
+        }
+      }
+    } catch (e) {
+      print('[FETCH BILLS ERROR] $e');
+    } finally {
+      _isBillsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> castVote(String pollId, int optionIndex) async {
+    try {
+      final response = await _dashboardService.castVote(pollId, optionIndex);
+      if (response.data != null && response.data['success'] == true) {
+        await fetchDashboard();
+        return true;
+      }
+    } catch (e) {
+      print('[CAST VOTE ERROR] $e');
+    }
+    return false;
+  }
+
+  double? _parseFloat(dynamic val) {
+    if (val == null) return null;
+    if (val is double) return val;
+    if (val is int) return val.toDouble();
+    if (val is String) return double.tryParse(val);
+    return null;
   }
 
   Future<void> checkExistingSession() async {
@@ -978,10 +1266,27 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Switching Flats
-  void switchActiveFlat(int index) {
+  Future<void> switchActiveFlat(int index) async {
     if (index >= 0 && index < _flats.length) {
       _activeFlatIndex = index;
       notifyListeners();
+
+      final flatId = _flats[index].flatId;
+      if (flatId != null) {
+        try {
+          final response = await _authService.switchFlat(flatId);
+          if (response.data != null && response.data['success'] == true) {
+            // Re-fetch all dynamic data for the newly active flat
+            fetchDashboard();
+            fetchRules();
+            fetchNotices();
+            fetchExpenses();
+            fetchBills();
+          }
+        } catch (e) {
+          print('[SWITCH FLAT ERROR] $e');
+        }
+      }
     }
   }
 
@@ -1063,55 +1368,42 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Adding Notice to active flat
-  void addNotice(String category, String title, String description) {
-    Color tagColor;
-    Color tagBg;
-
+  Future<void> addNotice(String category, String title, String description) async {
+    String typeStr = 'NOTICE';
     if (category == 'Urgent') {
-      tagColor = AppColors.error;
-      tagBg = AppColors.errorLight;
+      typeStr = 'ALERT';
     } else if (category == 'Maintenance') {
-      tagColor = AppColors.warning;
-      tagBg = AppColors.warningLight;
-    } else if (category == 'Event') {
-      tagColor = AppColors.primary;
-      tagBg = AppColors.primaryLight;
-    } else {
-      tagColor = AppColors.info;
-      tagBg = AppColors.infoLight;
+      typeStr = 'ANNOUNCEMENT';
     }
 
-    final newNotice = NoticeItem(
-      tag: category,
-      tagColor: tagColor,
-      tagBg: tagBg,
-      date: 'Today, Just now',
-      title: title,
-      description: description,
-    );
+    try {
+      final response = await _apiService.post('/admin/notices', data: {
+        'title': title,
+        'body': description,
+        'type': typeStr,
+      });
+      if (response.data != null && response.data['success'] == true) {
+        await fetchNotices();
+      }
+    } catch (e) {
+      print('[ADD NOTICE ERROR] $e');
+    }
+  }
 
-    final active = activeFlat;
-    final updatedNotices = List<NoticeItem>.from(active.notices)..insert(0, newNotice);
-    
-    // Add notice activity item
-    final updatedActivities = List<ActivityItem>.from(active.activities)
-      ..insert(
-        0,
-        ActivityItem(
-          icon: Icons.campaign,
-          color: tagColor,
-          title: 'Notice Published',
-          subtitle: title,
-          date: 'Just now',
-        ),
-      );
+  Future<void> deleteNotice(int index) async {
+    if (index < 0 || index >= _rawNotices.length) return;
+    final noticeObj = _rawNotices[index];
+    final String? noticeId = noticeObj['id']?.toString();
+    if (noticeId == null) return;
 
-    _flats[_activeFlatIndex] = active.copyWith(
-      notices: updatedNotices,
-      activities: updatedActivities,
-    );
-    
-    notifyListeners();
+    try {
+      final response = await _apiService.delete('/admin/notices/$noticeId');
+      if (response.data != null && response.data['success'] == true) {
+        await fetchNotices();
+      }
+    } catch (e) {
+      print('[DELETE NOTICE ERROR] $e');
+    }
   }
 
   // Mark all notifications as read for the active flat
@@ -1140,123 +1432,44 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Process payment of dues (current, arrears, or total)
-  void payActiveFlatDues(String amountPaid, String type) {
+  Future<void> payActiveFlatDues(String amountPaid, String type) async {
     final active = activeFlat;
-    
-    String updatedDues = active.dues;
-    String updatedCurrentDues = active.currentDues;
-    String updatedArrears = active.arrears;
-    String updatedArrearsMonth = active.arrearsMonth;
-    String updatedStatus = active.status;
-    String updatedDueDateText = active.dueDateText;
+    final details = active.outstandingDetails;
+    if (details.isEmpty) return;
 
+    final List<OutstandingDetail> billsToPay = [];
     if (type == 'all') {
-      updatedDues = '₹0';
-      updatedCurrentDues = '₹0';
-      updatedArrears = '₹0';
-      updatedArrearsMonth = '';
-      updatedStatus = 'Paid';
-      updatedDueDateText = 'No Outstanding Dues';
+      billsToPay.addAll(details);
     } else if (type == 'current') {
-      updatedCurrentDues = '₹0';
-      updatedDues = active.arrears;
-      if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
-        updatedDues = '₹0';
-        updatedStatus = 'Paid';
-        updatedDueDateText = 'No Outstanding Dues';
-      }
+      final current = details.where((d) => d.status.toLowerCase() == 'current' || d.status.toLowerCase() == 'pending').toList();
+      billsToPay.addAll(current);
     } else if (type == 'arrears' || type == 'all_arrears') {
-      updatedArrears = '₹0';
-      updatedArrearsMonth = '';
-      updatedDues = active.currentDues;
-      if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
-        updatedDues = '₹0';
-        updatedStatus = 'Paid';
-        updatedDueDateText = 'No Outstanding Dues';
-      }
+      final overdue = details.where((d) => d.status.toLowerCase() == 'overdue').toList();
+      billsToPay.addAll(overdue);
     } else if (type == 'oldest_arrears') {
-      if (active.buildingName.contains('Green Valley')) {
-        if (active.arrears == '₹5,600') {
-          updatedArrears = '₹4,200';
-          updatedArrearsMonth = 'Jun - Aug 2023';
-          updatedDues = '₹6,000'; // 1800 current + 4200 arrears
-        } else if (active.arrears == '₹4,200') {
-          updatedArrears = '₹2,800';
-          updatedArrearsMonth = 'Jul & Aug 2023';
-          updatedDues = '₹4,600'; // 1800 current + 2800 arrears
-        } else if (active.arrears == '₹2,800') {
-          updatedArrears = '₹1,400';
-          updatedArrearsMonth = 'Aug 2023';
-          updatedDues = '₹3,200'; // 1800 current + 1400 arrears
-        } else {
-          updatedArrears = '₹0';
-          updatedArrearsMonth = '';
-          updatedDues = active.currentDues;
-          if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
-            updatedDues = '₹0';
-            updatedStatus = 'Paid';
-            updatedDueDateText = 'No Outstanding Dues';
-          }
-        }
-      } else {
-        // Fallback for single-month arrears
-        updatedArrears = '₹0';
-        updatedArrearsMonth = '';
-        updatedDues = active.currentDues;
-        if (updatedDues == '₹0' || updatedDues == '' || updatedDues.replaceAll('₹', '').replaceAll(',', '').trim() == '0') {
-          updatedDues = '₹0';
-          updatedStatus = 'Paid';
-          updatedDueDateText = 'No Outstanding Dues';
-        }
+      final overdue = details.where((d) => d.status.toLowerCase() == 'overdue').toList();
+      if (overdue.isNotEmpty) {
+        // Find the oldest one based on dueDate
+        final sortedOverdue = List<OutstandingDetail>.from(overdue)
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+        billsToPay.add(sortedOverdue.first);
       }
     }
 
-    // Add activity record
-    final newActivity = ActivityItem(
-      icon: Icons.check_circle,
-      color: AppColors.success,
-      title: type == 'all'
-          ? 'Total Dues Paid'
-          : type == 'current'
-              ? 'Current Dues Paid'
-              : type == 'oldest_arrears'
-                  ? 'Oldest Arrears Cleared'
-                  : 'Arrears Cleared',
-      subtitle: 'Paid $amountPaid successfully',
-      date: 'Just now',
-    );
-    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+    if (billsToPay.isEmpty) return;
 
-    // Add notification card
-    final newNotification = AppNotification(
-      id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
-      title: type == 'all'
-          ? 'Total Dues Paid Successfully'
-          : type == 'current'
-              ? 'Current Month Dues Paid'
-              : 'Past Arrears Cleared',
-      description: 'Transaction of $amountPaid confirmed for Flat ${active.flatNo}. Thank you!',
-      time: 'Just now',
-      icon: Icons.check_circle,
-      iconColor: AppColors.success,
-      bgColor: AppColors.successLight,
-      category: 'Billing',
-      isRead: false,
-    );
-    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
-
-    _flats[_activeFlatIndex] = active.copyWith(
-      dues: updatedDues,
-      currentDues: updatedCurrentDues,
-      arrears: updatedArrears,
-      arrearsMonth: updatedArrearsMonth,
-      status: updatedStatus,
-      dueDateText: updatedDueDateText,
-      activities: updatedActivities,
-      notifications: updatedNotifications,
-    );
-
-    notifyListeners();
+    try {
+      for (final bill in billsToPay) {
+        final double? amt = double.tryParse(bill.amount.replaceAll('₹', '').replaceAll(',', '').trim());
+        if (amt != null && bill.id.isNotEmpty) {
+          await _paymentService.payBill(bill.id, amt, 'UPI');
+        }
+      }
+      // Re-fetch flats to dynamically update all balances
+      await fetchFlats();
+    } catch (e) {
+      print('[PAY OUTSTANDING DUES ERROR] $e');
+    }
   }
 
   // Raise a new maintenance ticket
@@ -1427,87 +1640,75 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Add an expense to the active flat
-  void addExpenseItem(ExpenseItem item) {
-    final active = activeFlat;
-    final updatedExpenses = List<ExpenseItem>.from(active.expenses)..insert(0, item);
-    
-    // Log to activity
-    final newActivity = ActivityItem(
-      icon: Icons.receipt_long,
-      color: AppColors.primary,
-      title: 'Expense Added',
-      subtitle: '${item.title}: ${item.amount}',
-      date: 'Just now',
-    );
-    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
+  Future<void> addExpenseItem(ExpenseItem item) async {
+    String category = 'OTHER';
+    if (item.icon == Icons.water_drop) {
+      category = 'WATER';
+    } else if (item.icon == Icons.cleaning_services) {
+      category = 'CLEANING';
+    } else if (item.icon == Icons.security) {
+      category = 'SECURITY';
+    } else if (item.icon == Icons.elevator) {
+      category = 'LIFT';
+    } else if (item.icon == Icons.build || item.icon == Icons.handyman) {
+      category = 'REPAIRS';
+    }
 
-    // Log to notifications
-    final newNotification = AppNotification(
-      id: 'exp_${DateTime.now().millisecondsSinceEpoch}',
-      title: 'New Society Expense Added',
-      description: 'An expense of ${item.amount} was recorded for "${item.title}".',
-      time: 'Just now',
-      icon: Icons.receipt_long,
-      iconColor: AppColors.primary,
-      bgColor: AppColors.primaryLight,
-      category: 'Billing',
-      isRead: false,
-    );
-    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
+    final double amount = double.tryParse(item.amount.replaceAll('₹', '').replaceAll(',', '').trim()) ?? 0.0;
+    final now = DateTime.now();
 
-    _flats[_activeFlatIndex] = active.copyWith(
-      expenses: updatedExpenses,
-      activities: updatedActivities,
-      notifications: updatedNotifications,
-    );
-    notifyListeners();
+    try {
+      final response = await _expenseService.createExpense(
+        category: category,
+        amount: amount,
+        description: '${item.title}: ${item.subtitle}',
+        month: now.month,
+        year: now.year,
+      );
+
+      if (response.data != null && response.data['success'] == true) {
+        await fetchExpenses();
+        await fetchDashboard();
+      }
+    } catch (e) {
+      print('[ADD EXPENSE ERROR] $e');
+    }
   }
 
   // Add rule
-  void addRule(String ruleText) {
-    final active = activeFlat;
-    final updatedRules = List<String>.from(active.rules)..add(ruleText);
+  Future<void> addRule(String ruleText) async {
+    final parts = ruleText.split(':');
+    final title = parts.isNotEmpty ? parts[0].trim() : 'Rule';
+    final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
 
-    // Log to activity
-    final newActivity = ActivityItem(
-      icon: Icons.gavel_rounded,
-      color: AppColors.warning,
-      title: 'Rule Added',
-      subtitle: ruleText.split(':')[0],
-      date: 'Just now',
-    );
-    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
-
-    _flats[_activeFlatIndex] = active.copyWith(
-      rules: updatedRules,
-      activities: updatedActivities,
-    );
-    notifyListeners();
+    try {
+      final response = await _apiService.post('/admin/rules', data: {
+        'title': title,
+        'description': description,
+      });
+      if (response.data != null && response.data['success'] == true) {
+        await fetchRules();
+      }
+    } catch (e) {
+      print('[ADD RULE ERROR] $e');
+    }
   }
 
   // Delete rule
-  void deleteRule(int index) {
-    final active = activeFlat;
-    if (index < 0 || index >= active.rules.length) return;
-    
-    final removedRule = active.rules[index];
-    final updatedRules = List<String>.from(active.rules)..removeAt(index);
+  Future<void> deleteRule(int index) async {
+    if (index < 0 || index >= _rawRules.length) return;
+    final ruleObj = _rawRules[index];
+    final String? ruleId = ruleObj['id']?.toString();
+    if (ruleId == null) return;
 
-    // Log to activity
-    final newActivity = ActivityItem(
-      icon: Icons.delete_outline,
-      color: AppColors.error,
-      title: 'Rule Removed',
-      subtitle: removedRule.split(':')[0],
-      date: 'Just now',
-    );
-    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
-
-    _flats[_activeFlatIndex] = active.copyWith(
-      rules: updatedRules,
-      activities: updatedActivities,
-    );
-    notifyListeners();
+    try {
+      final response = await _apiService.delete('/admin/rules/$ruleId');
+      if (response.data != null && response.data['success'] == true) {
+        await fetchRules();
+      }
+    } catch (e) {
+      print('[DELETE RULE ERROR] $e');
+    }
   }
 
   // Generate monthly bills for flat owners
@@ -1561,5 +1762,110 @@ class AppStateProvider extends ChangeNotifier {
     );
 
     notifyListeners();
+  }
+
+  Future<void> fetchPendingRequests() async {
+    _isPendingRequestsLoading = true;
+    notifyListeners();
+    try {
+      final response = await _authService.getPendingRequests();
+      if (response.data != null && response.data['success'] == true) {
+        _pendingRequests = response.data['data'] ?? [];
+      }
+    } catch (e) {
+      print('[FETCH PENDING REQUESTS ERROR] $e');
+    } finally {
+      _isPendingRequestsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchAdminBills() async {
+    _isAdminBillsLoading = true;
+    notifyListeners();
+    try {
+      final response = await _billService.getAllBills();
+      if (response.data != null && response.data['success'] == true) {
+        _adminBills = response.data['data'] ?? [];
+        _adminBillsSummary = response.data['summary'];
+      }
+    } catch (e) {
+      print('[FETCH ADMIN BILLS ERROR] $e');
+    } finally {
+      _isAdminBillsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> approveJoinRequest(String mappingId) async {
+    try {
+      final response = await _authService.approveRequest(mappingId);
+      if (response.data != null && response.data['success'] == true) {
+        await fetchPendingRequests();
+        return true;
+      }
+    } catch (e) {
+      print('[APPROVE REQUEST ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> rejectJoinRequest(String mappingId) async {
+    try {
+      final response = await _authService.rejectRequest(mappingId);
+      if (response.data != null && response.data['success'] == true) {
+        await fetchPendingRequests();
+        return true;
+      }
+    } catch (e) {
+      print('[REJECT REQUEST ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> generateMonthlyMaintenanceBills(int month, int year, double amount) async {
+    try {
+      final response = await _billService.generateBills(
+        month: month,
+        year: year,
+        overrideAmount: amount,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await fetchAdminBills();
+        return true;
+      }
+    } catch (e) {
+      print('[GENERATE BILLS ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<void> fetchAdminFlats() async {
+    _isAdminFlatsLoading = true;
+    notifyListeners();
+    try {
+      final response = await _apiService.get('/admin/flats');
+      if (response.data != null && response.data['success'] == true) {
+        _adminFlats = response.data['data'] ?? [];
+      }
+    } catch (e) {
+      print('[FETCH ADMIN FLATS ERROR] $e');
+    } finally {
+      _isAdminFlatsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateBillStatus(String billId, String status) async {
+    try {
+      final response = await _apiService.patch('/admin/bills/$billId/status', data: {'status': status});
+      if (response.data != null && response.data['success'] == true) {
+        await fetchAdminBills();
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE BILL STATUS ERROR] $e');
+    }
+    return false;
   }
 }

@@ -20,17 +20,7 @@ class ProfileScreen extends StatelessWidget {
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
-            leading: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: Container(
-                margin: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.arrow_back, color: AppColors.textPrimary, size: 20),
-              ),
-            ),
+            automaticallyImplyLeading: false,
             title: const Text(
               'My Profile',
               style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),

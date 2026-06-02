@@ -5,8 +5,21 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
-class ExpensesScreen extends StatelessWidget {
+class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
+
+  @override
+  State<ExpensesScreen> createState() => _ExpensesScreenState();
+}
+
+class _ExpensesScreenState extends State<ExpensesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppStateProvider>().fetchExpenses();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,92 +83,97 @@ class ExpensesScreen extends StatelessWidget {
           )
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Summary Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  const Text('Total Expenses', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-                  const SizedBox(height: 8),
-                  Text(totalExpenseText, style: const TextStyle(color: AppColors.textPrimary, fontSize: 32, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.successLight,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Text('↓ 12% vs last month', style: TextStyle(color: AppColors.success, fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(height: 32),
-                  // Simple Bar visualization
-                  Row(
-                    children: [
-                      Expanded(flex: 5, child: Container(height: 8, decoration: const BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.horizontal(left: Radius.circular(4))))),
-                      const SizedBox(width: 2),
-                      Expanded(flex: 3, child: Container(height: 8, color: AppColors.info)),
-                      const SizedBox(width: 2),
-                      Expanded(flex: 2, child: Container(height: 8, decoration: const BoxDecoration(color: AppColors.warning, borderRadius: BorderRadius.horizontal(right: Radius.circular(4))))),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      if (activeFlat.expenses.isNotEmpty)
-                        _buildLegend(AppColors.primary, '${activeFlat.expenses[0].title.split(' ')[0]} (50%)'),
-                      if (activeFlat.expenses.length > 1)
-                        _buildLegend(AppColors.info, '${activeFlat.expenses[1].title.split(' ')[0]} (30%)'),
-                      if (activeFlat.expenses.length > 2)
-                        _buildLegend(AppColors.warning, '${activeFlat.expenses[2].title.split(' ')[0]} (20%)'),
-                    ],
-                  )
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
-            const Text('Expense Ledger', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-            const SizedBox(height: 16),
-            
-            if (activeFlat.expenses.isEmpty)
+      body: RefreshIndicator(
+        onRefresh: () => stateProvider.fetchExpenses(),
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Summary Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: AppColors.border),
                 ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'No expenses recorded for this building.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                child: Column(
+                  children: [
+                    const Text('Total Expenses', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                    const SizedBox(height: 8),
+                    Text(totalExpenseText, style: const TextStyle(color: AppColors.textPrimary, fontSize: 32, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.successLight,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text('↓ 12% vs last month', style: TextStyle(color: AppColors.success, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(height: 32),
+                    // Simple Bar visualization
+                    Row(
+                      children: [
+                        Expanded(flex: 5, child: Container(height: 8, decoration: const BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.horizontal(left: Radius.circular(4))))),
+                        const SizedBox(width: 2),
+                        Expanded(flex: 3, child: Container(height: 8, color: AppColors.info)),
+                        const SizedBox(width: 2),
+                        Expanded(flex: 2, child: Container(height: 8, decoration: const BoxDecoration(color: AppColors.warning, borderRadius: BorderRadius.horizontal(right: Radius.circular(4))))),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        if (activeFlat.expenses.isNotEmpty)
+                          _buildLegend(AppColors.primary, '${activeFlat.expenses[0].title.split(' ')[0]} (50%)'),
+                        if (activeFlat.expenses.length > 1)
+                          _buildLegend(AppColors.info, '${activeFlat.expenses[1].title.split(' ')[0]} (30%)'),
+                        if (activeFlat.expenses.length > 2)
+                          _buildLegend(AppColors.warning, '${activeFlat.expenses[2].title.split(' ')[0]} (20%)'),
+                      ],
+                    ),
+                  ],
                 ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: activeFlat.expenses.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final exp = activeFlat.expenses[index];
-                  return _buildExpenseItem(context, exp.icon, exp.title, exp.subtitle, exp.amount, exp.date);
-                },
               ),
-            const SizedBox(height: 40),
-          ],
+              const SizedBox(height: 32),
+              const Text('Expense Ledger Logs', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              const SizedBox(height: 16),
+              
+              if (activeFlat.expenses.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'No expenses recorded for this building.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: activeFlat.expenses.length,
+                  separatorBuilder: (context, index) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final exp = activeFlat.expenses[index];
+                    return _buildExpenseItem(context, exp.icon, exp.title, exp.subtitle, exp.amount, exp.date);
+                  },
+                ),
+              const SizedBox(height: 40),
+            ],
+          ),
         ),
       ),
       floatingActionButton: stateProvider.isAdminMode

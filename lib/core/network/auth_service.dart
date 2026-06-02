@@ -33,4 +33,16 @@ class AuthService {
       'ownerName': ownerName,
     });
   }
+
+  Future<Response> getPendingRequests() async {
+    return await _api.get('/admin/pending-requests');
+  }
+
+  Future<Response> approveRequest(String id) async {
+    return await _api.post('/admin/approve-request/$id');
+  }
+
+  Future<Response> rejectRequest(String id) async {
+    return await _api.post('/admin/reject-request/$id');
+  }
 }

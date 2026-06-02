@@ -23,7 +23,7 @@ class DashboardScreen extends StatelessWidget {
         title: Row(
           children: [
             GestureDetector(
-              onTap: () => context.push('/profile'),
+              onTap: () => context.go('/profile'),
               child: Container(
                 width: 48,
                 height: 48,
@@ -144,227 +144,235 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Ambient Greeting & Weather/AQI Widget
-            _buildAmbientGreetingAndWeather(context, stateProvider),
-            const SizedBox(height: 20),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await stateProvider.fetchDashboard();
+          await stateProvider.fetchFlats();
+        },
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Ambient Greeting & Weather/AQI Widget
+              _buildAmbientGreetingAndWeather(context, stateProvider),
+              const SizedBox(height: 20),
 
-            // Summary Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'My Dues (Oct 2023)',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        activeFlat.dues,
-                        style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(activeFlat.dueDateText, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      )
-                    ],
-                  ),
-                  
-                  // Glassmorphic overdue banner
-                  if (activeFlat.arrears != '₹0' && activeFlat.arrears != '') ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.warning_amber_rounded,
-                            color: Colors.amberAccent,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Includes outstanding arrears',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.95),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${activeFlat.arrears} overdue from ${activeFlat.arrearsMonth}',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                    fontSize: 10.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () => _showArrearsBreakdown(context, activeFlat),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              backgroundColor: Colors.white.withValues(alpha: 0.15),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            child: const Text(
-                              'Details',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: activeFlat.dues == '₹0'
-                          ? null
-                          : (activeFlat.arrears != '₹0' && activeFlat.arrears != '')
-                              ? () => _showArrearsBreakdown(context, activeFlat)
-                              : () => context.push(
-                                    '/payment',
-                                    extra: {
-                                      'amount': activeFlat.dues,
-                                      'description': 'October 2023 Dues',
-                                      'type': 'all',
-                                    },
-                                  ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: activeFlat.dues == '₹0' ? Colors.white.withValues(alpha: 0.5) : Colors.white,
-                        foregroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
-                        disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-                      ),
-                      child: Text(activeFlat.dues == '₹0' ? 'Dues Paid & Cleared' : 'Pay Now'),
-                    ),
-                  )
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildSocietyTreasuryTracker(context, activeFlat),
-            const SizedBox(height: 32),
-            // Quick Actions
-            const Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                _buildQuickAction(context, Icons.handyman, 'Raise Ticket', '/ticket'),
-                const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.assignment_turned_in_rounded, 'Track Support', '/tickets-history'),
-                const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.deck_rounded, 'Amenities', '/amenities'),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                _buildQuickAction(context, Icons.people_alt_rounded, 'Committee', '/committee'),
-                const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.gavel_rounded, 'Rules', '/rules'),
-                const SizedBox(width: 16),
-                _buildQuickAction(context, Icons.event, 'Events', '/events'),
-              ],
-            ),
-            const SizedBox(height: 32),
-
-            // Interactive Community Opinion Poll
-            _buildCommunityOpinionPoll(context, activeFlat),
-
-            const SizedBox(height: 32),
-            // Urgent Emergency Helpdesk SOS Panel
-            _buildEmergencyHelpdesk(context, activeFlat),
-
-            const SizedBox(height: 32),
-            // Notice Board (Announcements)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Announcements', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                GestureDetector(
-                  onTap: () => context.go('/notices'),
-                  child: const Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            
-            if (activeFlat.notices.isEmpty)
+              // Summary Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                alignment: Alignment.center,
-                child: const Column(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.campaign_outlined, color: AppColors.textTertiary, size: 40),
-                    SizedBox(height: 12),
                     Text(
-                      'No announcements yet.',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                      'My Dues (Oct 2023)',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          activeFlat.dues,
+                          style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(activeFlat.dueDateText, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                        )
+                      ],
+                    ),
+                    
+                    // Glassmorphic overdue banner
+                    if (activeFlat.arrears != '₹0' && activeFlat.arrears != '') ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              color: Colors.amberAccent,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Includes outstanding arrears',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.95),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${activeFlat.arrears} overdue from ${activeFlat.arrearsMonth}',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.85),
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: () => _showArrearsBreakdown(context, activeFlat),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                backgroundColor: Colors.white.withValues(alpha: 0.15),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: const Text(
+                                'Details',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: activeFlat.dues == '₹0'
+                            ? null
+                            : (activeFlat.arrears != '₹0' && activeFlat.arrears != '')
+                                ? () => _showArrearsBreakdown(context, activeFlat)
+                                : () => context.push(
+                                      '/payment',
+                                      extra: {
+                                        'amount': activeFlat.dues,
+                                        'description': 'October 2023 Dues',
+                                        'type': 'all',
+                                      },
+                                    ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: activeFlat.dues == '₹0' ? Colors.white.withValues(alpha: 0.5) : Colors.white,
+                          foregroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
+                          disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
+                        ),
+                        child: Text(activeFlat.dues == '₹0' ? 'Dues Paid & Cleared' : 'Pay Now'),
+                      ),
+                    )
                   ],
                 ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: activeFlat.notices.length.clamp(0, 3),
-                separatorBuilder: (context, index) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final notice = activeFlat.notices[index];
-                  return _buildNoticeItemCard(context, notice);
-                },
               ),
-            const SizedBox(height: 40),
-          ],
+              const SizedBox(height: 24),
+              _buildSocietyTreasuryTracker(context, stateProvider),
+              const SizedBox(height: 32),
+              // Quick Actions
+              const Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _buildQuickAction(context, Icons.handyman, 'Raise Ticket', '/ticket'),
+                  const SizedBox(width: 16),
+                  _buildQuickAction(context, Icons.assignment_turned_in_rounded, 'Track Support', '/tickets-history'),
+                  const SizedBox(width: 16),
+                  _buildQuickAction(context, Icons.deck_rounded, 'Amenities', '/amenities'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _buildQuickAction(context, Icons.people_alt_rounded, 'Committee', '/committee'),
+                  const SizedBox(width: 16),
+                  _buildQuickAction(context, Icons.gavel_rounded, 'Rules', '/rules'),
+                  const SizedBox(width: 16),
+                  _buildQuickAction(context, Icons.event, 'Events', '/events'),
+                ],
+              ),
+              const SizedBox(height: 32),
+
+              // Interactive Community Opinion Poll
+              _buildCommunityOpinionPoll(context, stateProvider),
+
+              const SizedBox(height: 32),
+              // Urgent Emergency Helpdesk SOS Panel
+              _buildEmergencyHelpdesk(context, stateProvider),
+
+              const SizedBox(height: 32),
+              // Notice Board (Announcements)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Announcements', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                  GestureDetector(
+                    onTap: () => context.push('/notices'),
+                    child: const Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              
+              if (activeFlat.notices.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Column(
+                    children: [
+                      Icon(Icons.campaign_outlined, color: AppColors.textTertiary, size: 40),
+                      SizedBox(height: 12),
+                      Text(
+                        'No announcements yet.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: activeFlat.notices.length.clamp(0, 3),
+                  separatorBuilder: (context, index) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final notice = activeFlat.notices[index];
+                    return _buildNoticeItemCard(context, notice);
+                  },
+                ),
+              const SizedBox(height: 40),
+            ],
+          ),
         ),
       ),
     );
@@ -1250,15 +1258,33 @@ class DashboardScreen extends StatelessWidget {
     String weatherTemp = '27°C';
     String aqiText = 'Good (38) 🟢';
 
-    if (city.contains('Mumbai')) {
-      weatherTemp = '31°C';
-      aqiText = 'Moderate (78) 🟡';
-    } else if (city.contains('Pune')) {
-      weatherTemp = '25°C';
-      aqiText = 'Excellent (28) 🟢';
-    } else if (city.contains('Bangalore')) {
-      weatherTemp = '24°C';
-      aqiText = 'Excellent (32) 🟢';
+    if (provider.dashboardData != null && provider.dashboardData!['weather'] != null) {
+      final weather = provider.dashboardData!['weather'];
+      weatherTemp = weather['temperature'] ?? '27°C';
+      final condition = weather['condition'] ?? 'Good';
+      final aqi = weather['aqi'] ?? 38;
+      
+      String aqiIndicator = '🟢';
+      if (aqi > 150) {
+        aqiIndicator = '🔴';
+      } else if (aqi > 50) {
+        aqiIndicator = '🟡';
+      }
+      aqiText = '$condition ($aqi) $aqiIndicator';
+      if (weather['greeting'] != null) {
+        greeting = weather['greeting'];
+      }
+    } else {
+      if (city.contains('Mumbai')) {
+        weatherTemp = '31°C';
+        aqiText = 'Moderate (78) 🟡';
+      } else if (city.contains('Pune')) {
+        weatherTemp = '25°C';
+        aqiText = 'Excellent (28) 🟢';
+      } else if (city.contains('Bangalore')) {
+        weatherTemp = '24°C';
+        aqiText = 'Excellent (32) 🟢';
+      }
     }
 
     return Container(
@@ -1341,31 +1367,48 @@ class DashboardScreen extends StatelessWidget {
   }
 
   // 2. Society Treasury & Balance Meter (Transparency Tracker)
-  Widget _buildSocietyTreasuryTracker(BuildContext context, UserFlat activeFlat) {
+  Widget _buildSocietyTreasuryTracker(BuildContext context, AppStateProvider provider) {
+    final activeFlat = provider.activeFlat;
     String collectionText = '₹3,00,000 / ₹3,75,000';
     double collectionRatio = 0.80;
     String spentText = '₹1,02,000';
     String balanceText = '₹1,98,000';
     String statusNote = 'All major AMC & utility bills are cleared for this period.';
 
-    if (activeFlat.buildingName.contains('Green Valley')) {
-      collectionText = '₹3,67,200 / ₹5,40,000';
-      collectionRatio = 0.68;
-      spentText = '₹2,10,000';
-      balanceText = '₹1,57,200';
-      statusNote = '3 pending utility balances under review by core committee.';
-    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
-      collectionText = '₹6,39,200 / ₹6,80,000';
-      collectionRatio = 0.94;
-      spentText = '₹3,43,000';
-      balanceText = '₹2,96,200';
-      statusNote = 'Excellent collection rate! Excess funds allocated to sinking fund.';
-    } else if (!activeFlat.buildingName.contains('Residenta')) {
-      collectionText = '₹90,000 / ₹1,80,000';
-      collectionRatio = 0.50;
-      spentText = '₹45,000';
-      balanceText = '₹45,000';
-      statusNote = 'New connection initialized. Dues collections ongoing.';
+    if (provider.dashboardData != null && provider.dashboardData!['treasury'] != null) {
+      final treasury = provider.dashboardData!['treasury'];
+      final expected = _parseDouble(treasury['expectedCollected']) ?? 375000.0;
+      final collected = _parseDouble(treasury['actualCollected']) ?? 300000.0;
+      final spent = _parseDouble(treasury['spent']) ?? 102000.0;
+      final balance = _parseDouble(treasury['netBalance']) ?? 198000.0;
+      final String formattedExpected = '₹${expected.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+      final String formattedCollected = '₹${collected.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+      
+      collectionText = '$formattedCollected / $formattedExpected';
+      collectionRatio = (expected > 0) ? (collected / expected).clamp(0.0, 1.0) : 0.0;
+      spentText = '₹${spent.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+      balanceText = '₹${balance.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+      statusNote = treasury['statusText'] ?? 'All major AMC & utility bills are cleared for this period.';
+    } else {
+      if (activeFlat.buildingName.contains('Green Valley')) {
+        collectionText = '₹3,67,200 / ₹5,40,000';
+        collectionRatio = 0.68;
+        spentText = '₹2,10,000';
+        balanceText = '₹1,57,200';
+        statusNote = '3 pending utility balances under review by core committee.';
+      } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+        collectionText = '₹6,39,200 / ₹6,80,000';
+        collectionRatio = 0.94;
+        spentText = '₹3,43,000';
+        balanceText = '₹2,96,200';
+        statusNote = 'Excellent collection rate! Excess funds allocated to sinking fund.';
+      } else if (!activeFlat.buildingName.contains('Residenta')) {
+        collectionText = '₹90,000 / ₹1,80,000';
+        collectionRatio = 0.50;
+        spentText = '₹45,000';
+        balanceText = '₹45,000';
+        statusNote = 'New connection initialized. Dues collections ongoing.';
+      }
     }
 
     return Container(
@@ -1528,47 +1571,51 @@ class DashboardScreen extends StatelessWidget {
   }
 
   // 3. Interactive Community Opinion Poll Widget
-  Widget _buildCommunityOpinionPoll(BuildContext context, UserFlat activeFlat) {
+  Widget _buildCommunityOpinionPoll(BuildContext context, AppStateProvider provider) {
+    final activeFlat = provider.activeFlat;
     String question = 'Should we install solar panels on the roof of Wing A & B?';
-    String op1 = 'Yes, go green';
-    String op2 = 'No, too expensive';
-    String op3 = 'Undecided';
-    int votesOp1 = 72;
-    int votesOp2 = 18;
-    int votesOp3 = 10;
-
-    if (activeFlat.buildingName.contains('Residenta')) {
-      question = 'Should we upgrade the Clubhouse gym equipment?';
-      op1 = 'Yes, definitely';
-      op2 = 'No, too expensive';
-      op3 = 'Undecided';
-      votesOp1 = 58;
-      votesOp2 = 32;
-      votesOp3 = 10;
-    } else if (activeFlat.buildingName.contains('Green Valley')) {
-      question = 'Should we extend the children pool timing to 10 PM?';
-      op1 = 'Yes, extend hours';
-      op2 = 'No, safety hazard';
-      op3 = 'Neutral';
-      votesOp1 = 45;
-      votesOp2 = 50;
-      votesOp3 = 5;
-    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
-      question = 'Should we install dynamic EV Chargers in all parking bays?';
-      op1 = 'Yes, urgently';
-      op2 = 'No, not required yet';
-      op3 = 'Undecided';
-      votesOp1 = 82;
-      votesOp2 = 12;
-      votesOp3 = 6;
-    }
-
+    List<String> options = ['Yes, go green', 'No, too expensive', 'Undecided'];
+    List<int> votes = [72, 18, 10];
+    List<int> percentages = [72, 18, 10];
+    bool hasVoted = false;
     int? votedIndex;
+    dynamic pollId;
+
+    if (provider.dashboardData != null && provider.dashboardData!['opinionPoll'] != null) {
+      final poll = provider.dashboardData!['opinionPoll'];
+      pollId = poll['id'];
+      question = poll['question'] ?? '';
+      
+      final List<dynamic> optsJson = poll['options'] ?? [];
+      options = optsJson.map((o) => o.toString()).toList();
+      
+      hasVoted = poll['hasVoted'] ?? false;
+      votedIndex = poll['userVotedIndex'];
+      
+      final List<dynamic> resultsJson = poll['results'] ?? [];
+      votes = resultsJson.map<int>((r) => (r['votes'] as num?)?.toInt() ?? 0).toList();
+      percentages = resultsJson.map<int>((r) => (r['percentage'] as num?)?.toInt() ?? 0).toList();
+    } else {
+      if (activeFlat.buildingName.contains('Residenta')) {
+        question = 'Should we upgrade the Clubhouse gym equipment?';
+        options = ['Yes, definitely', 'No, too expensive', 'Undecided'];
+        votes = [58, 32, 10];
+        percentages = [58, 32, 10];
+      } else if (activeFlat.buildingName.contains('Green Valley')) {
+        question = 'Should we extend the children pool timing to 10 PM?';
+        options = ['Yes, extend hours', 'No, safety hazard', 'Neutral'];
+        votes = [45, 50, 5];
+        percentages = [45, 50, 5];
+      } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+        question = 'Should we install dynamic EV Chargers in all parking bays?';
+        options = ['Yes, urgently', 'No, not required yet', 'Undecided'];
+        votes = [82, 12, 6];
+        percentages = [82, 12, 6];
+      }
+    }
 
     return StatefulBuilder(
       builder: (context, setState) {
-        final hasVoted = votedIndex != null;
-
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.all(20),
@@ -1626,29 +1673,31 @@ class DashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               if (!hasVoted) ...[
-                _buildPollOptionButton(op1, () {
-                  setState(() {
-                    votedIndex = 0;
-                  });
-                }),
-                const SizedBox(height: 8),
-                _buildPollOptionButton(op2, () {
-                  setState(() {
-                    votedIndex = 1;
-                  });
-                }),
-                const SizedBox(height: 8),
-                _buildPollOptionButton(op3, () {
-                  setState(() {
-                    votedIndex = 2;
-                  });
-                }),
+                for (int i = 0; i < options.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _buildPollOptionButton(options[i], () async {
+                    if (pollId != null) {
+                      await provider.castVote(pollId.toString(), i);
+                    } else {
+                      setState(() {
+                        hasVoted = true;
+                        votedIndex = i;
+                        votes = List.from(votes);
+                        percentages = List.from(percentages);
+                        votes[i]++;
+                        final total = votes.reduce((a, b) => a + b);
+                        for (int j = 0; j < percentages.length; j++) {
+                          percentages[j] = ((votes[j] / total) * 100).round();
+                        }
+                      });
+                    }
+                  }),
+                ]
               ] else ...[
-                _buildPollResultRow(op1, votesOp1, votedIndex == 0),
-                const SizedBox(height: 10),
-                _buildPollResultRow(op2, votesOp2, votedIndex == 1),
-                const SizedBox(height: 10),
-                _buildPollResultRow(op3, votesOp3, votedIndex == 2),
+                for (int i = 0; i < options.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _buildPollResultRow(options[i], percentages[i], votedIndex == i),
+                ],
                 const SizedBox(height: 16),
                 const Row(
                   children: [
@@ -1746,22 +1795,35 @@ class DashboardScreen extends StatelessWidget {
   }
 
   // 4. Urgent Emergency Helpdesk SOS Panel
-  Widget _buildEmergencyHelpdesk(BuildContext context, UserFlat activeFlat) {
+  Widget _buildEmergencyHelpdesk(BuildContext context, AppStateProvider provider) {
+    final activeFlat = provider.activeFlat;
     String securityNo = '+91 98111 22222';
     String liftNo = '1800 120 4545';
     String plumberNo = '+91 95402 10291';
     String electricianNo = '+91 93201 93821';
 
-    if (activeFlat.buildingName.contains('Green Valley')) {
-      securityNo = '+91 91444 55555';
-      liftNo = '1800 120 7777';
-      plumberNo = '+91 92831 92831';
-      electricianNo = '+91 91726 91726';
-    } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
-      securityNo = '+91 90111 90111';
-      liftNo = '1800 120 9000';
-      plumberNo = '+91 90432 90432';
-      electricianNo = '+91 90543 90543';
+    if (provider.dashboardData != null && provider.dashboardData!['emergencyContacts'] != null) {
+      final List<dynamic> contacts = provider.dashboardData!['emergencyContacts'];
+      for (var c in contacts) {
+        final id = c['id'];
+        final numStr = c['number'] ?? '';
+        if (id == 'security_gate') securityNo = numStr;
+        if (id == 'lift_rescue') liftNo = numStr;
+        if (id == 'plumber_sos') plumberNo = numStr;
+        if (id == 'electrician_sos') electricianNo = numStr;
+      }
+    } else {
+      if (activeFlat.buildingName.contains('Green Valley')) {
+        securityNo = '+91 91444 55555';
+        liftNo = '1800 120 7777';
+        plumberNo = '+91 92831 92831';
+        electricianNo = '+91 91726 91726';
+      } else if (activeFlat.buildingName.contains('Sunrise Towers')) {
+        securityNo = '+91 90111 90111';
+        liftNo = '1800 120 9000';
+        plumberNo = '+91 90432 90432';
+        electricianNo = '+91 90543 90543';
+      }
     }
 
     return Container(
@@ -1942,5 +2004,11 @@ class DashboardScreen extends StatelessWidget {
       ),
     );
   }
-}
 
+  double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+}

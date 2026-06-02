@@ -47,7 +47,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (success && mounted) {
         final state = Provider.of<AppStateProvider>(context, listen: false);
-        if (state.hasApprovedFlat) {
+        if (state.isAdminMode) {
+          context.go('/admin/dashboard');
+        } else if (state.hasApprovedFlat) {
           context.go('/dashboard');
         } else {
           context.go('/verification');
