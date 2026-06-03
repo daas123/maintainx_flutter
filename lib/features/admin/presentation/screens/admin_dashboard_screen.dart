@@ -132,6 +132,72 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ],
         ),
+        actions: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Admin Mode',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Transform.scale(
+                scale: 0.8,
+                child: Switch.adaptive(
+                  value: stateProvider.isAdminMode,
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: AppColors.primary,
+                  inactiveThumbColor: AppColors.textTertiary,
+                  inactiveTrackColor: AppColors.border,
+                  onChanged: (val) {
+                    stateProvider.setAdminMode(val);
+                    if (!val) {
+                      context.go('/profile');
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Row(
+                            children: const [
+                              Icon(Icons.home, color: Colors.white),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Switched to Resident View',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                          backgroundColor: AppColors.success,
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(right: 8.0),
+            child: IconButton(
+              icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+              tooltip: 'Log Out',
+              onPressed: () async {
+                final state = Provider.of<AppStateProvider>(context, listen: false);
+                await state.logout();
+                if (context.mounted) {
+                  context.go('/login');
+                }
+              },
+            ),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: _onRefresh,

@@ -19,10 +19,42 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
 
   @override
+  void initState() {
+    super.initState();
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    state.addListener(_onStateChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkRedirect();
+    });
+  }
+
+  @override
   void dispose() {
+    try {
+      Provider.of<AppStateProvider>(context, listen: false).removeListener(_onStateChanged);
+    } catch (_) {}
     _loginController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) {
+      _checkRedirect();
+    }
+  }
+
+  void _checkRedirect() {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    if (state.isSessionChecked && state.isAuthenticated && mounted) {
+      if (state.isAdminMode) {
+        context.go('/admin/dashboard');
+      } else if (state.hasApprovedFlat) {
+        context.go('/dashboard');
+      } else {
+        context.go('/verification');
+      }
+    }
   }
 
   void _handleLogin() async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/models/society_event.dart';
@@ -78,12 +79,18 @@ class AppStateProvider extends ChangeNotifier {
   String _userPhone = '+91 98765 43210';
   String? _profileImagePath;
   bool _isAdminMode = false;
+  bool _isSessionChecked = false;
+  bool _isAuthenticated = false;
+  bool _isUserAdmin = false;
 
   String get userName => _userName;
   String get userEmail => _userEmail;
   String get userPhone => _userPhone;
   String? get profileImagePath => _profileImagePath;
   bool get isAdminMode => _isAdminMode;
+  bool get isSessionChecked => _isSessionChecked;
+  bool get isAuthenticated => _isAuthenticated;
+  bool get isUserAdmin => _isUserAdmin;
 
   // Selected flat tracking
   int _activeFlatIndex = 0;
@@ -257,8 +264,10 @@ class AppStateProvider extends ChangeNotifier {
         _userEmail = userJson['email'] ?? '';
         _userPhone = userJson['phone'] ?? '';
         _isAdminMode = userJson['role'] == 'ADMIN';
+        _isUserAdmin = userJson['role'] == 'ADMIN';
 
         await fetchFlats();
+        _isAuthenticated = true;
         notifyListeners();
         return true;
       }
@@ -515,6 +524,24 @@ class AppStateProvider extends ChangeNotifier {
           _flats[idx] = _flats[idx].copyWith(outstandingDetails: _bills);
         }
       }
+
+      final payResponse = await _paymentService.getMyPayments();
+      if (payResponse.data != null && payResponse.data['success'] == true) {
+        final List<dynamic> payData = payResponse.data['data'] ?? [];
+        final history = payData.map((p) => PaymentHistoryItem(
+          month: p['month'] ?? '',
+          amount: p['amount'] ?? '',
+          paidDate: p['paidDate'] ?? '',
+          transactionId: p['transactionId'] ?? '',
+          paymentMode: p['method'] ?? 'UPI',
+          receiptNo: p['receiptNo'] ?? '',
+        )).toList();
+
+        final idx = activeFlatIndex;
+        if (idx >= 0 && idx < _flats.length) {
+          _flats[idx] = _flats[idx].copyWith(paymentHistory: history);
+        }
+      }
     } catch (e) {
       print('[FETCH BILLS ERROR] $e');
     } finally {
@@ -555,13 +582,25 @@ class AppStateProvider extends ChangeNotifier {
           _userEmail = userJson['email'] ?? '';
           _userPhone = userJson['phone'] ?? '';
           _isAdminMode = userJson['role'] == 'ADMIN';
+          _isUserAdmin = userJson['role'] == 'ADMIN';
 
           await fetchFlats();
-          notifyListeners();
+          _isAuthenticated = true;
+        } else {
+          await logout();
         }
       }
     } catch (e) {
       print('[AUTO-LOGIN ERROR] $e');
+      if (e is DioException) {
+        final statusCode = e.response?.statusCode;
+        if (statusCode == 401 || statusCode == 403) {
+          await logout();
+        }
+      }
+    } finally {
+      _isSessionChecked = true;
+      notifyListeners();
     }
   }
 
@@ -571,6 +610,8 @@ class AppStateProvider extends ChangeNotifier {
     _userEmail = 'saad.v@example.com';
     _userPhone = '+91 98765 43210';
     _isAdminMode = false;
+    _isUserAdmin = false;
+    _isAuthenticated = false;
     _activeFlatIndex = 0;
     _flats.clear();
     _initializeDefaultFlats();
