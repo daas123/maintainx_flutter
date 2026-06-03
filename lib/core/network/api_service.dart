@@ -1,7 +1,5 @@
-import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
@@ -14,12 +12,7 @@ class ApiService {
 
   ApiService._internal() {
     // 1. Resolve baseUrl depending on active target device
-    String baseUrl = 'http://localhost:3000/api';
-    if (!kIsWeb) {
-      if (Platform.isAndroid) {
-        baseUrl = 'http://10.0.2.2:3000/api'; // Android Emulator loopback
-      }
-    }
+    String baseUrl = 'https://maintainx-nodejs.onrender.com/api';
 
     dio = Dio(BaseOptions(
       baseUrl: baseUrl,
