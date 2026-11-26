@@ -19,10 +19,9 @@ class BillDetailScreen extends StatelessWidget {
     final cleanAmount = payment.amount.replaceAll('₹', '').replaceAll(',', '').trim();
     final totalVal = int.tryParse(cleanAmount) ?? 1500;
     
-    // Dynamic authentic invoice breakdown (80% Maintenance, 13% Amenities, 7% Water)
-    final maintenanceValue = (totalVal * 0.8).round();
-    final amenitiesValue = (totalVal * 0.13).round();
-    final waterValue = totalVal - maintenanceValue - amenitiesValue;
+    // Dynamic authentic invoice breakdown (85% Maintenance, 15% Water & Common Power)
+    final maintenanceValue = (totalVal * 0.85).round();
+    final waterValue = totalVal - maintenanceValue;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -209,9 +208,8 @@ class BillDetailScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        _buildReceiptRow('Monthly Maintenance Fee (80%)', '₹$maintenanceValue'),
-                        _buildReceiptRow('Common Clubhouse & Amenities (13%)', '₹$amenitiesValue'),
-                        _buildReceiptRow('Water Sewerage Dues (7%)', '₹$waterValue'),
+                        _buildReceiptRow('Monthly Maintenance Fee (85%)', '₹$maintenanceValue'),
+                        _buildReceiptRow('Water & Common Utility Charges (15%)', '₹$waterValue'),
                       ],
                     ),
                   ),

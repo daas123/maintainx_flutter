@@ -25,7 +25,6 @@ import 'package:maintain_x/features/notices/presentation/screens/create_notice_s
 import 'package:maintain_x/features/committee/presentation/screens/committee_screen.dart';
 import 'package:maintain_x/features/events/presentation/screens/events_screen.dart';
 import 'package:maintain_x/features/maintenance/presentation/screens/tickets_history_screen.dart';
-import 'package:maintain_x/features/amenities/presentation/screens/amenities_screen.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/admin_layout.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_billing_screen.dart';
@@ -54,7 +53,10 @@ class AppRouter {
       ),
       GoRoute(
         path: '/otp',
-        builder: (context, state) => const OtpScreen(),
+        builder: (context, state) {
+          final phone = state.extra as String?;
+          return OtpScreen(phoneNumber: phone);
+        },
       ),
       GoRoute(
         path: '/help',
@@ -110,10 +112,7 @@ class AppRouter {
         path: '/tickets-history',
         builder: (context, state) => const TicketsHistoryScreen(),
       ),
-      GoRoute(
-        path: '/amenities',
-        builder: (context, state) => const AmenitiesScreen(),
-      ),
+
 
       GoRoute(
         path: '/notices',

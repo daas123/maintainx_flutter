@@ -13,6 +13,13 @@ class AuthService {
     });
   }
 
+  Future<Response> otpLogin(String phone, String otp) async {
+    return await _api.post('/auth/otp-login', data: {
+      'phone': phone,
+      'otp': otp,
+    });
+  }
+
   Future<Response> getProfile() async {
     return await _api.get(ApiEndpoints.me);
   }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 
 class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key});
+  final String? phoneNumber;
+  const OtpScreen({super.key, this.phoneNumber});
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -12,6 +15,7 @@ class OtpScreen extends StatefulWidget {
 class _OtpScreenState extends State<OtpScreen> {
   String _otpCode = '';
   final FocusNode _focusNode = FocusNode();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -122,17 +126,78 @@ class _OtpScreenState extends State<OtpScreen> {
           child: SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {
-                if (_otpCode.length == 4) {
-                  // Navigate to Dashboard (Home)
-                  context.go('/dashboard');
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter the 4-digit OTP.'), backgroundColor: AppColors.error),
-                  );
-                }
-              },
-              child: const Text('Verify & Login'),
+              onPressed: _isLoading
+                  ? null
+                  : () async {
+                      if (_otpCode.length != 4) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter the 4-digit OTP.'),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+
+                      final phone = widget.phoneNumber ?? '';
+                      if (phone.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Phone number is missing. Please enter it on the login screen.'),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+
+                      setState(() => _isLoading = true);
+
+                      try {
+                        final success = await Provider.of<AppStateProvider>(context, listen: false)
+                            .loginWithOtp(phone, _otpCode);
+
+                        if (success && context.mounted) {
+                          final state = Provider.of<AppStateProvider>(context, listen: false);
+                          if (state.isAdminMode) {
+                            context.go('/admin/dashboard');
+                          } else if (state.hasApprovedFlat) {
+                            context.go('/dashboard');
+                          } else {
+                            context.go('/verification');
+                          }
+                        } else if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Invalid OTP code. Use "0000".'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        }
+                      } catch (err) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('OTP Login failed: ${err.toString()}'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        }
+                      } finally {
+                        if (context.mounted) {
+                          setState(() => _isLoading = false);
+                        }
+                      }
+                    },
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text('Verify & Login'),
             ),
           ),
         ),

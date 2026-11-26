@@ -266,6 +266,7 @@ class AppStateProvider extends ChangeNotifier {
         _isAdminMode = userJson['role'] == 'ADMIN';
         _isUserAdmin = userJson['role'] == 'ADMIN';
 
+        _flats.clear(); // Clear mock/previous flats immediately
         await fetchFlats();
         _isAuthenticated = true;
         notifyListeners();
@@ -273,6 +274,34 @@ class AppStateProvider extends ChangeNotifier {
       }
     } catch (e) {
       print('[LOGIN ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> loginWithOtp(String phone, String otp) async {
+    try {
+      final response = await _authService.otpLogin(phone, otp);
+
+      if (response.data != null && response.data['success'] == true) {
+        final token = response.data['data']['token'];
+        final userJson = response.data['data']['user'];
+
+        await _apiService.saveToken(token);
+
+        _userName = userJson['name'] ?? '';
+        _userEmail = userJson['email'] ?? '';
+        _userPhone = userJson['phone'] ?? '';
+        _isAdminMode = userJson['role'] == 'ADMIN';
+        _isUserAdmin = userJson['role'] == 'ADMIN';
+
+        _flats.clear(); // Clear mock/previous flats immediately
+        await fetchFlats();
+        _isAuthenticated = true;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      print('[OTP LOGIN ERROR] $e');
     }
     return false;
   }
@@ -310,7 +339,6 @@ class AppStateProvider extends ChangeNotifier {
               notifications: _initializeMockNotifications(),
               paymentHistory: _initializeMockPaymentHistory(),
               tickets: _initializeMockTickets(),
-              reservations: const [],
             ),
           );
         }
@@ -584,6 +612,7 @@ class AppStateProvider extends ChangeNotifier {
           _isAdminMode = userJson['role'] == 'ADMIN';
           _isUserAdmin = userJson['role'] == 'ADMIN';
 
+          _flats.clear(); // Clear mock/previous flats immediately
           await fetchFlats();
           _isAuthenticated = true;
         } else {
@@ -769,7 +798,6 @@ class AppStateProvider extends ChangeNotifier {
         arrearsMonth: '',
         outstandingDetails: const [],
         tickets: const [],
-        reservations: const [],
       );
     }
     // Try to find the active approved flat
@@ -1005,16 +1033,6 @@ class AppStateProvider extends ChangeNotifier {
             technicianPhone: '+91 98765 01234',
           ),
         ],
-        reservations: [
-          AmenityReservation(
-            id: '#RES-8392',
-            amenityName: 'Main Clubhouse',
-            date: 'May 25, 2026',
-            slot: '06:00 PM - 09:00 PM',
-            amount: '₹1,500',
-            status: 'Confirmed',
-          ),
-        ],
       ),
     );
 
@@ -1164,7 +1182,6 @@ class AppStateProvider extends ChangeNotifier {
             dateRaised: '2 days ago',
           ),
         ],
-        reservations: [],
       ),
     );
 
@@ -1293,7 +1310,6 @@ class AppStateProvider extends ChangeNotifier {
           ),
         ],
         tickets: [],
-        reservations: [],
       ),
     );
   }
@@ -1400,7 +1416,6 @@ class AppStateProvider extends ChangeNotifier {
         ],
         paymentHistory: [],
         tickets: [],
-        reservations: [],
       ),
     );
     // Switch to the newly added flat automatically!
@@ -1564,53 +1579,7 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Book a new society amenity slot
-  void bookAmenitySlot(String amenityName, String date, String slot, String amount) {
-    final active = activeFlat;
-    final reservationId = '#RES-${1000 + DateTime.now().millisecondsSinceEpoch % 9000}';
 
-    final newReservation = AmenityReservation(
-      id: reservationId,
-      amenityName: amenityName,
-      date: date,
-      slot: slot,
-      amount: amount,
-      status: 'Confirmed',
-    );
-    final updatedReservations = List<AmenityReservation>.from(active.reservations)..insert(0, newReservation);
-
-    // Add activity log
-    final newActivity = ActivityItem(
-      icon: Icons.bookmark_added_rounded,
-      color: AppColors.success,
-      title: 'Amenity Booked',
-      subtitle: '$amenityName: $slot',
-      date: 'Just now',
-    );
-    final updatedActivities = List<ActivityItem>.from(active.activities)..insert(0, newActivity);
-
-    // Add notification card
-    final newNotification = AppNotification(
-      id: 'res_${DateTime.now().millisecondsSinceEpoch}',
-      title: 'Facility Booking Confirmed',
-      description: 'Your booking for $amenityName on $date ($slot) has been confirmed.',
-      time: 'Just now',
-      icon: Icons.bookmark_added_rounded,
-      iconColor: AppColors.success,
-      bgColor: AppColors.successLight,
-      category: 'Event',
-      isRead: false,
-    );
-    final updatedNotifications = List<AppNotification>.from(active.notifications)..insert(0, newNotification);
-
-    _flats[_activeFlatIndex] = active.copyWith(
-      reservations: updatedReservations,
-      activities: updatedActivities,
-      notifications: updatedNotifications,
-    );
-    
-    notifyListeners();
-  }
 
 
 

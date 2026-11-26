@@ -302,7 +302,7 @@ class DashboardScreen extends StatelessWidget {
                   const SizedBox(width: 16),
                   _buildQuickAction(context, Icons.assignment_turned_in_rounded, 'Track Support', '/tickets-history'),
                   const SizedBox(width: 16),
-                  _buildQuickAction(context, Icons.deck_rounded, 'Amenities', '/amenities'),
+                  _buildQuickAction(context, Icons.receipt_long_rounded, 'Bills & Dues', '/billing'),
                 ],
               ),
               const SizedBox(height: 16),

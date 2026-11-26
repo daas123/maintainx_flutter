@@ -57,7 +57,6 @@ class UserFlat {
   final String arrearsMonth;
   final List<OutstandingDetail> outstandingDetails;
   final List<MaintenanceTicket> tickets;
-  final List<AmenityReservation> reservations;
 
   UserFlat({
     this.flatId,
@@ -80,7 +79,6 @@ class UserFlat {
     required this.arrearsMonth,
     this.outstandingDetails = const [],
     this.tickets = const [],
-    this.reservations = const [],
   });
 
   UserFlat copyWith({
@@ -104,7 +102,6 @@ class UserFlat {
     String? arrearsMonth,
     List<OutstandingDetail>? outstandingDetails,
     List<MaintenanceTicket>? tickets,
-    List<AmenityReservation>? reservations,
   }) {
     return UserFlat(
       flatId: flatId ?? this.flatId,
@@ -127,7 +124,6 @@ class UserFlat {
       arrearsMonth: arrearsMonth ?? this.arrearsMonth,
       outstandingDetails: outstandingDetails ?? this.outstandingDetails,
       tickets: tickets ?? this.tickets,
-      reservations: reservations ?? this.reservations,
     );
   }
 }
@@ -180,23 +176,6 @@ class MaintenanceTicket {
   }
 }
 
-class AmenityReservation {
-  final String id;
-  final String amenityName;
-  final String date;
-  final String slot;
-  final String amount;
-  final String status; // 'Confirmed', 'Pending'
-
-  AmenityReservation({
-    required this.id,
-    required this.amenityName,
-    required this.date,
-    required this.slot,
-    required this.amount,
-    required this.status,
-  });
-}
 
 class AppNotification {
   final String id;
