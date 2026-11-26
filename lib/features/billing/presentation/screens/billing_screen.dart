@@ -400,6 +400,109 @@ class _BillingScreenState extends State<BillingScreen> {
               ),
             ),
           ],
+          if (activeFlat.outstandingDetails.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.receipt_outlined, color: AppColors.primary, size: 16),
+                      SizedBox(width: 6),
+                      Text(
+                        'Itemized Bill Breakdown',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ...activeFlat.outstandingDetails.map((detail) {
+                    final double base = detail.baseAmount > 0
+                        ? detail.baseAmount
+                        : (double.tryParse(detail.amount.replaceAll('₹', '').replaceAll(',', '').trim()) ?? 0.0);
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              detail.month,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                            ),
+                            Text(
+                              detail.amount,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('• Base Maintenance Fee', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                            Text('₹${base.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                          ],
+                        ),
+                        if (detail.lateFee > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('• Late Fee', style: TextStyle(fontSize: 11, color: AppColors.warning)),
+                                Text('+ ₹${detail.lateFee.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.warning)),
+                              ],
+                            ),
+                          ),
+                        if (detail.fineAmount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '• Fine: ${detail.fineReason.isNotEmpty ? detail.fineReason : "Penalty"}',
+                                    style: const TextStyle(fontSize: 11, color: AppColors.error),
+                                  ),
+                                ),
+                                Text('+ ₹${detail.fineAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error)),
+                              ],
+                            ),
+                          ),
+                        if (detail.deductionAmount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '• Deduction: ${detail.deductionReason.isNotEmpty ? detail.deductionReason : "Rebate"}',
+                                    style: const TextStyle(fontSize: 11, color: AppColors.success),
+                                  ),
+                                ),
+                                Text('- ₹${detail.deductionAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.success)),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 6),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

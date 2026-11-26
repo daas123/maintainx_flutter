@@ -73,6 +73,13 @@ class AppStateProvider extends ChangeNotifier {
   bool _isAdminFlatsLoading = false;
   bool get isAdminFlatsLoading => _isAdminFlatsLoading;
 
+  List<dynamic> _incomes = [];
+  List<dynamic> get incomes => _incomes;
+  double _totalIncomes = 0.0;
+  double get totalIncomes => _totalIncomes;
+  bool _isIncomesLoading = false;
+  bool get isIncomesLoading => _isIncomesLoading;
+
   // User profile information
   String _userName = 'Saad';
   String _userEmail = 'saad.v@example.com';
@@ -563,6 +570,12 @@ class AppStateProvider extends ChangeNotifier {
           transactionId: p['transactionId'] ?? '',
           paymentMode: p['method'] ?? 'UPI',
           receiptNo: p['receiptNo'] ?? '',
+          baseAmount: (p['baseAmount'] as num?)?.toDouble() ?? 0.0,
+          lateFee: (p['lateFee'] as num?)?.toDouble() ?? 0.0,
+          fineAmount: (p['fineAmount'] as num?)?.toDouble() ?? 0.0,
+          fineReason: p['fineReason'] ?? '',
+          deductionAmount: (p['deductionAmount'] as num?)?.toDouble() ?? 0.0,
+          deductionReason: p['deductionReason'] ?? '',
         )).toList();
 
         final idx = activeFlatIndex;
@@ -1875,6 +1888,101 @@ class AppStateProvider extends ChangeNotifier {
       }
     } catch (e) {
       print('[UPDATE BILL STATUS ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> adjustBill(
+    String billId, {
+    double? baseAmount,
+    double? lateFee,
+    double? fineAmount,
+    String? fineReason,
+    double? deductionAmount,
+    String? deductionReason,
+  }) async {
+    try {
+      final payload = <String, dynamic>{};
+      if (baseAmount != null) payload['baseAmount'] = baseAmount;
+      if (lateFee != null) payload['lateFee'] = lateFee;
+      if (fineAmount != null) payload['fineAmount'] = fineAmount;
+      if (fineReason != null) payload['fineReason'] = fineReason;
+      if (deductionAmount != null) payload['deductionAmount'] = deductionAmount;
+      if (deductionReason != null) payload['deductionReason'] = deductionReason;
+
+      final response = await _apiService.patch('/admin/bills/$billId/adjust', data: payload);
+      if (response.data != null && response.data['success'] == true) {
+        await fetchAdminBills();
+        return true;
+      }
+    } catch (e) {
+      print('[ADJUST BILL ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<void> fetchIncomes({int? month, int? year, String? category}) async {
+    _isIncomesLoading = true;
+    notifyListeners();
+    try {
+      final queryParams = <String, dynamic>{};
+      if (month != null) queryParams['month'] = month;
+      if (year != null) queryParams['year'] = year;
+      if (category != null) queryParams['category'] = category;
+
+      final response = await _apiService.get('/admin/incomes', queryParameters: queryParams);
+      if (response.data != null && response.data['success'] == true) {
+        _incomes = response.data['data'] ?? [];
+        _totalIncomes = (response.data['totalIncome'] as num?)?.toDouble() ?? 0.0;
+      }
+    } catch (e) {
+      print('[FETCH INCOMES ERROR] $e');
+    } finally {
+      _isIncomesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> createIncome({
+    required String title,
+    required double amount,
+    required String category,
+    String? payerName,
+    required int month,
+    required int year,
+    String? paymentMethod,
+    String? notes,
+  }) async {
+    try {
+      final response = await _apiService.post('/admin/incomes', data: {
+        'title': title,
+        'amount': amount,
+        'category': category,
+        'payerName': payerName,
+        'month': month,
+        'year': year,
+        'paymentMethod': paymentMethod ?? 'NET_BANKING',
+        'notes': notes,
+      });
+      if (response.data != null && response.data['success'] == true) {
+        await fetchIncomes();
+        return true;
+      }
+    } catch (e) {
+      print('[CREATE INCOME ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> deleteIncome(int id) async {
+    try {
+      final response = await _apiService.delete('/admin/incomes/$id');
+      if (response.data != null && response.data['success'] == true) {
+        await fetchIncomes();
+        return true;
+      }
+    } catch (e) {
+      print('[DELETE INCOME ERROR] $e');
     }
     return false;
   }

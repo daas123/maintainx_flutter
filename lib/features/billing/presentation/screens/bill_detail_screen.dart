@@ -15,13 +15,10 @@ class BillDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Safely parse amounts for dynamic calculations
+    // Safely parse amounts for fallback
     final cleanAmount = payment.amount.replaceAll('₹', '').replaceAll(',', '').trim();
-    final totalVal = int.tryParse(cleanAmount) ?? 1500;
-    
-    // Dynamic authentic invoice breakdown (85% Maintenance, 15% Water & Common Power)
-    final maintenanceValue = (totalVal * 0.85).round();
-    final waterValue = totalVal - maintenanceValue;
+    final fallbackVal = double.tryParse(cleanAmount) ?? 1500.0;
+    final baseValue = payment.baseAmount > 0 ? payment.baseAmount : fallbackVal;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -208,8 +205,19 @@ class BillDetailScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        _buildReceiptRow('Monthly Maintenance Fee (85%)', '₹$maintenanceValue'),
-                        _buildReceiptRow('Water & Common Utility Charges (15%)', '₹$waterValue'),
+                        _buildReceiptRow('Base Maintenance Fee', '₹${baseValue.toStringAsFixed(0)}'),
+                        if (payment.lateFee > 0)
+                          _buildReceiptRow('Late Fee', '+ ₹${payment.lateFee.toStringAsFixed(0)}'),
+                        if (payment.fineAmount > 0)
+                          _buildReceiptRow(
+                            'Fine / Penalty${payment.fineReason.isNotEmpty ? " (${payment.fineReason})" : ""}',
+                            '+ ₹${payment.fineAmount.toStringAsFixed(0)}',
+                          ),
+                        if (payment.deductionAmount > 0)
+                          _buildReceiptRow(
+                            'Deduction / Rebate${payment.deductionReason.isNotEmpty ? " (${payment.deductionReason})" : ""}',
+                            '- ₹${payment.deductionAmount.toStringAsFixed(0)}',
+                          ),
                       ],
                     ),
                   ),

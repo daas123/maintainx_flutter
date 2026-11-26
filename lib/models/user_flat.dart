@@ -6,6 +6,12 @@ class OutstandingDetail {
   final String amount;
   final String dueDate;
   final String status; // 'Current', 'Overdue'
+  final double baseAmount;
+  final double lateFee;
+  final double fineAmount;
+  final String fineReason;
+  final double deductionAmount;
+  final String deductionReason;
 
   OutstandingDetail({
     required this.id,
@@ -13,6 +19,12 @@ class OutstandingDetail {
     required this.amount,
     required this.dueDate,
     required this.status,
+    this.baseAmount = 0.0,
+    this.lateFee = 0.0,
+    this.fineAmount = 0.0,
+    this.fineReason = '',
+    this.deductionAmount = 0.0,
+    this.deductionReason = '',
   });
 
   factory OutstandingDetail.fromJson(Map<String, dynamic> json) {
@@ -22,6 +34,12 @@ class OutstandingDetail {
       amount: json['amount'] ?? '',
       dueDate: json['dueDate'] ?? '',
       status: json['status'] ?? '',
+      baseAmount: (json['baseAmount'] as num?)?.toDouble() ?? 0.0,
+      lateFee: (json['lateFee'] as num?)?.toDouble() ?? 0.0,
+      fineAmount: (json['fineAmount'] as num?)?.toDouble() ?? 0.0,
+      fineReason: json['fineReason'] ?? '',
+      deductionAmount: (json['deductionAmount'] as num?)?.toDouble() ?? 0.0,
+      deductionReason: json['deductionReason'] ?? '',
     );
   }
 
@@ -32,6 +50,12 @@ class OutstandingDetail {
       'amount': amount,
       'dueDate': dueDate,
       'status': status,
+      'baseAmount': baseAmount,
+      'lateFee': lateFee,
+      'fineAmount': fineAmount,
+      'fineReason': fineReason,
+      'deductionAmount': deductionAmount,
+      'deductionReason': deductionReason,
     };
   }
 }
@@ -282,6 +306,12 @@ class PaymentHistoryItem {
   final String transactionId;
   final String paymentMode;
   final String receiptNo;
+  final double baseAmount;
+  final double lateFee;
+  final double fineAmount;
+  final String fineReason;
+  final double deductionAmount;
+  final String deductionReason;
 
   PaymentHistoryItem({
     required this.month,
@@ -290,5 +320,11 @@ class PaymentHistoryItem {
     required this.transactionId,
     required this.paymentMode,
     required this.receiptNo,
+    this.baseAmount = 0.0,
+    this.lateFee = 0.0,
+    this.fineAmount = 0.0,
+    this.fineReason = '',
+    this.deductionAmount = 0.0,
+    this.deductionReason = '',
   });
 }

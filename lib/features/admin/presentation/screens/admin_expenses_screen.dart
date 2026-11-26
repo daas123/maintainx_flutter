@@ -11,8 +11,9 @@ class AdminExpensesScreen extends StatefulWidget {
   State<AdminExpensesScreen> createState() => _AdminExpensesScreenState();
 }
 
-class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
+class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTickerProviderStateMixin {
   final ApiService _api = ApiService();
+  late TabController _tabController;
   bool _isLoading = false;
 
   List<dynamic> _expenses = [];
@@ -25,7 +26,21 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
+
     _loadExpenses();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<AppStateProvider>(context, listen: false).fetchIncomes();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadExpenses({String? monthName, int? year}) async {
@@ -33,7 +48,6 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     try {
       final queryParams = <String, dynamic>{};
       if (monthName != null) {
-        // Parse "Oct 2026" or similar
         final parts = monthName.split(' ');
         if (parts.length == 2) {
           final monthIndex = _getMonthIndex(parts[0]);
@@ -52,7 +66,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
           _expenses = response.data['data'] ?? [];
           _metadata = response.data['metadata'] ?? {};
           _availableMonths = List<String>.from(response.data['availableMonths'] ?? []);
-          
+
           if (monthName != null) {
             _selectedMonthStr = monthName;
             _selectedYear = null;
@@ -60,7 +74,6 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
             _selectedYear = year;
             _selectedMonthStr = null;
           } else {
-            // default from response metadata
             _selectedMonthStr = response.data['metadata']?['filterPeriod'];
             _selectedYear = null;
           }
@@ -95,6 +108,23 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
         return Icons.build;
       default:
         return Icons.pie_chart;
+    }
+  }
+
+  IconData _getIncomeIcon(String category) {
+    switch (category.toUpperCase()) {
+      case 'SHOP_RENT':
+        return Icons.storefront_rounded;
+      case 'TERRACE_RENT':
+        return Icons.cell_tower_rounded;
+      case 'COMMUNITY_HALL':
+        return Icons.meeting_room_rounded;
+      case 'PARKING_RENT':
+        return Icons.local_parking_rounded;
+      case 'ADVERTISEMENT':
+        return Icons.campaign_rounded;
+      default:
+        return Icons.account_balance_wallet_rounded;
     }
   }
 
@@ -169,7 +199,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: amountController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
                         hintText: 'Enter expense amount',
                         prefixText: '₹ ',
@@ -279,7 +309,6 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
                                 );
                               }
                               _loadExpenses();
-                              // Sync to main app state provider as well
                               Provider.of<AppStateProvider>(context, listen: false).fetchExpenses();
                             }
                           } catch (e) {
@@ -308,279 +337,808 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     );
   }
 
+  void _showAddIncomeBottomSheet() {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    final now = DateTime.now();
+    String selectedCategory = 'SHOP_RENT';
+    String selectedPaymentMethod = 'NET_BANKING';
+    int selectedMonth = now.month;
+    int selectedYear = now.year;
+    final TextEditingController titleController = TextEditingController();
+    final TextEditingController amountController = TextEditingController();
+    final TextEditingController payerController = TextEditingController();
+    final TextEditingController notesController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                top: 24,
+                left: 20,
+                right: 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Record Other Society Revenue',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'Log commercial shop rent, terrace/tower lease, or community hall rent.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    const Divider(height: 24),
+
+                    // Income Category
+                    const Text('Revenue Source / Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: selectedCategory,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'SHOP_RENT', child: Text('Society Commercial Shop Rent')),
+                        DropdownMenuItem(value: 'TERRACE_RENT', child: Text('Terrace / Mobile Tower Lease')),
+                        DropdownMenuItem(value: 'COMMUNITY_HALL', child: Text('Community Hall / Space Rent')),
+                        DropdownMenuItem(value: 'PARKING_RENT', child: Text('Extra Parking Slot Rent')),
+                        DropdownMenuItem(value: 'ADVERTISEMENT', child: Text('Hoarding / Advertisement')),
+                        DropdownMenuItem(value: 'OTHER', child: Text('Other Miscellaneous Revenue')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setSheetState(() => selectedCategory = val);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Title
+                    const Text('Title / Purpose', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: titleController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: 'e.g. Shop #1 Ground Floor Monthly Rent',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Amount & Payer Name
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Amount (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: amountController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: InputDecoration(
+                                  hintText: '15000',
+                                  prefixText: '₹ ',
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Payer / Company Name', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: payerController,
+                                decoration: InputDecoration(
+                                  hintText: 'e.g. Airtel / Patel Store',
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Month & Year
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Month', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<int>(
+                                value: selectedMonth,
+                                decoration: InputDecoration(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                items: List.generate(12, (idx) {
+                                  final names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                  return DropdownMenuItem(value: idx + 1, child: Text(names[idx]));
+                                }),
+                                onChanged: (val) {
+                                  if (val != null) setSheetState(() => selectedMonth = val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Year', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<int>(
+                                value: selectedYear,
+                                decoration: InputDecoration(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                items: [now.year - 1, now.year, now.year + 1].map((y) {
+                                  return DropdownMenuItem(value: y, child: Text(y.toString()));
+                                }).toList(),
+                                onChanged: (val) {
+                                  if (val != null) setSheetState(() => selectedYear = val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Payment Method & Notes
+                    const Text('Payment Method', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: selectedPaymentMethod,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'NET_BANKING', child: Text('Bank Transfer (NEFT/RTGS)')),
+                        DropdownMenuItem(value: 'UPI', child: Text('UPI / QR Code')),
+                        DropdownMenuItem(value: 'CHEQUE', child: Text('Cheque')),
+                        DropdownMenuItem(value: 'CASH', child: Text('Cash')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setSheetState(() => selectedPaymentMethod = val);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+
+                    const Text('Notes / Remarks (Optional)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: notesController,
+                      decoration: InputDecoration(
+                        hintText: 'e.g. Agreement renewed till 2027',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Save Button
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final title = titleController.text.trim();
+                          final double? amt = double.tryParse(amountController.text.trim());
+                          if (title.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Please enter a title'), backgroundColor: AppColors.error),
+                            );
+                            return;
+                          }
+                          if (amt == null || amt <= 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Please enter a valid amount'), backgroundColor: AppColors.error),
+                            );
+                            return;
+                          }
+
+                          Navigator.pop(context);
+
+                          final success = await state.createIncome(
+                            title: title,
+                            amount: amt,
+                            category: selectedCategory,
+                            payerName: payerController.text.trim().isNotEmpty ? payerController.text.trim() : null,
+                            month: selectedMonth,
+                            year: selectedYear,
+                            paymentMethod: selectedPaymentMethod,
+                            notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : null,
+                          );
+
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(success ? 'Society revenue recorded successfully!' : 'Failed to record revenue.'),
+                                backgroundColor: success ? AppColors.success : AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: const Text('Record Revenue', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final stateProvider = context.watch<AppStateProvider>();
     final breakdown = _metadata['breakdown'] as List<dynamic>? ?? [];
     final totalExpenses = _metadata['totalExpenses']?.toString() ?? '₹0';
     final comparisonText = _metadata['comparisonText']?.toString() ?? '0% vs last month';
     final filterPeriod = _metadata['filterPeriod']?.toString() ?? 'This Period';
-
     final isTrendDown = comparisonText.contains('↓');
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Expense Analytics', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('Society Accounts', style: TextStyle(fontWeight: FontWeight.bold)),
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textTertiary,
+          indicatorColor: AppColors.primary,
+          indicatorWeight: 3,
+          tabs: const [
+            Tab(text: 'Expenses'),
+            Tab(text: 'Other Incomes'),
+          ],
+        ),
       ),
-      body: RefreshIndicator(
-        onRefresh: () => _loadExpenses(monthName: _selectedMonthStr, year: _selectedYear),
-        child: _isLoading && _expenses.isEmpty
-            ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-            : SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Filter dropdowns
-                    Row(
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          // ─── TAB 1: Expenses ────────────────────────────────────────────────
+          RefreshIndicator(
+            onRefresh: () => _loadExpenses(monthName: _selectedMonthStr, year: _selectedYear),
+            child: _isLoading && _expenses.isEmpty
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                : SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Filter Period:',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            height: 38,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.border),
+                        // Filter dropdowns
+                        Row(
+                          children: [
+                            const Text(
+                              'Filter Period:',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary),
                             ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                value: _selectedMonthStr,
-                                isExpanded: true,
-                                icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary, size: 18),
-                                items: _availableMonths.map((m) {
-                                  return DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5)));
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    _loadExpenses(monthName: val);
-                                  }
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Total Expense Meter Card
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppColors.primary, Color(0xFF637066)],
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            blurRadius: 12,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Total Expenses ($filterPeriod)',
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            totalExpenses,
-                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Container(
+                                height: 38,
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.border),
                                 ),
-                                child: Text(
-                                  comparisonText,
-                                  style: TextStyle(
-                                    color: isTrendDown ? Colors.greenAccent : Colors.redAccent,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 11,
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: _selectedMonthStr,
+                                    isExpanded: true,
+                                    icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary, size: 18),
+                                    items: _availableMonths.map((m) {
+                                      return DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5)));
+                                    }).toList(),
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        _loadExpenses(monthName: val);
+                                      }
+                                    },
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'compared to previous period',
-                                  style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                                ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Total Expense Meter Card
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppColors.primary, Color(0xFF637066)],
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.15),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Category Breakdown Cards
-                    if (breakdown.isNotEmpty) ...[
-                      const Text(
-                        'Category Breakdown',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.border),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total Expenses ($filterPeriod)',
+                                style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                totalExpenses,
+                                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      comparisonText,
+                                      style: TextStyle(
+                                        color: isTrendDown ? Colors.greenAccent : Colors.redAccent,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      'compared to previous period',
+                                      style: TextStyle(color: Colors.white70, fontSize: 10.5),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: breakdown.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final b = breakdown[index];
-                            final label = b['label'] ?? '';
-                            final amount = b['amount'] != null ? double.parse(b['amount'].toString()) : 0.0;
-                            final percentage = b['percentage'] ?? 0;
-                            final icon = _getCategoryIcon(b['category'] ?? '');
+                        const SizedBox(height: 20),
 
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                        // Category Breakdown Cards
+                        if (breakdown.isNotEmpty) ...[
+                          const Text(
+                            'Category Breakdown',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: breakdown.length,
+                              separatorBuilder: (context, index) => const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final b = breakdown[index];
+                                final label = b['label'] ?? '';
+                                final amount = b['amount'] != null ? double.parse(b['amount'].toString()) : 0.0;
+                                final percentage = b['percentage'] ?? 0;
+                                final icon = _getCategoryIcon(b['category'] ?? '');
+
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(icon, color: AppColors.primary, size: 18),
-                                    const SizedBox(width: 8),
+                                    Row(
+                                      children: [
+                                        Icon(icon, color: AppColors.primary, size: 18),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            label,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.textPrimary),
+                                          ),
+                                        ),
+                                        Text(
+                                          '₹${amount.toStringAsFixed(0)} ($percentage%)',
+                                          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, fontWeight: FontWeight.bold),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: LinearProgressIndicator(
+                                        value: percentage / 100,
+                                        backgroundColor: AppColors.background,
+                                        color: AppColors.primary,
+                                        minHeight: 6,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+
+                        // Expenses Ledger List
+                        const Text(
+                          'Expense Ledger Log',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        ),
+                        const SizedBox(height: 12),
+                        if (_expenses.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Text('No expenses recorded for this period.', style: TextStyle(color: AppColors.textSecondary)),
+                          )
+                        else
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _expenses.length,
+                            separatorBuilder: (context, index) => const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final item = _expenses[index];
+                              final icon = _getCategoryIcon(item['category'] ?? '');
+
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary.withValues(alpha: 0.1),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(icon, color: AppColors.primary, size: 20),
+                                    ),
+                                    const SizedBox(width: 14),
                                     Expanded(
-                                      child: Text(
-                                        label,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.textPrimary),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item['title'] ?? 'Expense',
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            item['subtitle'] ?? 'Maintenance cost',
+                                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            item['date'] ?? 'Paid',
+                                            style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                     Text(
-                                      '₹${amount.toStringAsFixed(0)} ($percentage%)',
-                                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, fontWeight: FontWeight.bold),
+                                      item['amount'] ?? '₹0',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: LinearProgressIndicator(
-                                    value: percentage / 100,
-                                    backgroundColor: AppColors.background,
-                                    color: AppColors.primary,
-                                    minHeight: 6,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                    ],
-
-                    // Expenses Ledger List
-                    const Text(
-                      'Expense Ledger Log',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              );
+                            },
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    if (_expenses.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text('No expenses recorded for this period.', style: TextStyle(color: AppColors.textSecondary)),
-                      )
-                    else
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _expenses.length,
-                        separatorBuilder: (context, index) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final item = _expenses[index];
-                          final icon = _getCategoryIcon(item['category'] ?? '');
+                  ),
+          ),
 
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          // ─── TAB 2: Other Incomes (Shop rent, terrace rent, etc.) ────────────
+          RefreshIndicator(
+            onRefresh: () => stateProvider.fetchIncomes(),
+            child: stateProvider.isIncomesLoading && stateProvider.incomes.isEmpty
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                : SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Total Other Revenue Meter Card
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)],
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.green.withValues(alpha: 0.2),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Other Society Revenue',
+                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Non-Maintenance',
+                                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '₹${stateProvider.totalIncomes.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}',
+                                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Shop rent, mobile tower lease, community hall & common space earnings',
+                                style: TextStyle(color: Colors.white70, fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Incomes List Header
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Revenue Ledger Log (${stateProvider.incomes.length})',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        if (stateProvider.incomes.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(32),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: AppColors.border),
                             ),
-                            child: Row(
+                            alignment: Alignment.center,
+                            child: Column(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.1),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(icon, color: AppColors.primary, size: 20),
+                                Icon(Icons.storefront_outlined, color: AppColors.primary.withValues(alpha: 0.4), size: 48),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'No Other Revenue Recorded',
+                                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item['title'] ?? 'Expense',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        item['subtitle'] ?? 'Maintenance cost',
-                                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        item['date'] ?? 'Paid',
-                                        style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Text(
-                                  item['amount'] ?? '₹0',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Tap "+ Record Income" below to add shop rent, terrace/tower lease, or community hall rent.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                                 ),
                               ],
                             ),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ),
+                          )
+                        else
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: stateProvider.incomes.length,
+                            separatorBuilder: (context, index) => const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final item = stateProvider.incomes[index];
+                              final icon = _getIncomeIcon(item['category'] ?? '');
+                              final double amt = double.tryParse(item['amount']?.toString() ?? '0') ?? 0.0;
+                              final payer = item['payerName'] ?? 'Direct';
+                              final receipt = item['receiptNo'] ?? '';
+                              final title = item['title'] ?? 'Society Income';
+                              final notes = item['notes'] ?? '';
+
+                              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                              final m = item['month'] != null && item['month'] >= 1 && item['month'] <= 12
+                                  ? months[item['month'] - 1]
+                                  : '';
+                              final period = m.isNotEmpty ? '$m ${item['year'] ?? ''}' : '';
+
+                              return Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: Colors.green.withValues(alpha: 0.1),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(icon, color: Colors.green[700], size: 20),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Payer: $payer • $period',
+                                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                          ),
+                                          if (receipt.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Receipt: $receipt',
+                                              style: const TextStyle(fontSize: 10, color: AppColors.textTertiary),
+                                            ),
+                                          ],
+                                          if (notes.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              notes,
+                                              style: const TextStyle(fontSize: 10, fontStyle: FontStyle.italic, color: AppColors.textSecondary),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '+₹${amt.toStringAsFixed(0)}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15,
+                                            color: Colors.green[700],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          tooltip: 'Delete Income',
+                                          onPressed: () {
+                                            showDialog(
+                                              context: context,
+                                              builder: (ctx) => AlertDialog(
+                                                title: const Text('Delete Revenue Record?'),
+                                                content: Text('Are you sure you want to delete "$title" (₹$amt)?'),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.pop(ctx),
+                                                    child: const Text('Cancel'),
+                                                  ),
+                                                  ElevatedButton(
+                                                    onPressed: () async {
+                                                      Navigator.pop(ctx);
+                                                      await stateProvider.deleteIncome(item['id']);
+                                                    },
+                                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+                                                    child: const Text('Delete'),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddExpenseBottomSheet,
-        backgroundColor: AppColors.primary,
+        onPressed: _tabController.index == 0 ? _showAddExpenseBottomSheet : _showAddIncomeBottomSheet,
+        backgroundColor: _tabController.index == 0 ? AppColors.primary : Colors.green[700],
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
-        label: const Text('Add Expense', style: TextStyle(fontWeight: FontWeight.bold)),
+        label: Text(
+          _tabController.index == 0 ? 'Add Expense' : 'Record Income',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
