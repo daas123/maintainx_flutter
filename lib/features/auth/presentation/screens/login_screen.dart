@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
@@ -12,10 +13,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  bool isMobileTab = true;
-  bool isPasswordHidden = true;
-  final TextEditingController _loginController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   bool _isLoading = false;
 
   @override
@@ -33,8 +31,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       Provider.of<AppStateProvider>(context, listen: false).removeListener(_onStateChanged);
     } catch (_) {}
-    _loginController.dispose();
-    _passwordController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -57,57 +54,27 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _handleLogin() async {
-    final loginValue = _loginController.text.trim();
-    final password = _passwordController.text.trim();
+  void _handleGetOtp() {
+    final rawPhone = _phoneController.text.trim();
+    final digits = rawPhone.replaceAll(RegExp(r'\D'), '');
 
-    if (loginValue.isEmpty || password.isEmpty) {
+    String cleanPhone = digits;
+    if (cleanPhone.startsWith('91') && cleanPhone.length == 12) {
+      cleanPhone = cleanPhone.substring(2);
+    }
+
+    if (cleanPhone.length != 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter all credentials.'),
+          content: Text('Please enter a valid 10-digit mobile number.'),
           backgroundColor: AppColors.error,
         ),
       );
       return;
     }
 
-    setState(() => _isLoading = true);
-
-    try {
-      final success = await Provider.of<AppStateProvider>(context, listen: false)
-          .login(loginValue, password);
-
-      if (success && mounted) {
-        final state = Provider.of<AppStateProvider>(context, listen: false);
-        if (state.isAdminMode) {
-          context.go('/admin/dashboard');
-        } else if (state.hasApprovedFlat) {
-          context.go('/dashboard');
-        } else {
-          context.go('/verification');
-        }
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid email/phone or password.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } catch (err) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Login failed: ${err.toString()}'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
+    // Direct transition to OTP verification screen
+    context.push('/otp', extra: cleanPhone);
   }
 
   @override
@@ -140,21 +107,22 @@ class _LoginScreenState extends State<LoginScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
         child: Column(
           children: [
+            // App Logo
             Container(
-              width: 80,
-              height: 80,
+              width: 84,
+              height: 84,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
                   )
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
                 child: Image.asset(
                   'assets/images/maintainx_logo.png',
                   fit: BoxFit.cover,
@@ -163,227 +131,131 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 24),
             const Text(
-              'Welcome Back',
+              'Welcome to MaintainX',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Log in to manage your flat details and\npayments.',
+              'Enter your mobile number to get a secure\none-time password (OTP).',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+              style: TextStyle(color: AppColors.textSecondary, height: 1.4, fontSize: 13),
             ),
             const SizedBox(height: 32),
+
+            // Mobile Number Input Card
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Tabs
+                  const Text(
+                    'Mobile Number',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 10),
                   Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(12),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border, width: 1.2),
                     ),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                isMobileTab = true;
-                                _loginController.clear();
-                              });
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              decoration: BoxDecoration(
-                                color: isMobileTab ? Colors.white : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: isMobileTab
-                                    ? [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.05),
-                                          blurRadius: 4,
-                                        )
-                                      ]
-                                    : [],
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Mobile',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isMobileTab ? AppColors.textPrimary : AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
+                        // Country Code Prefix
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('🇮🇳', style: TextStyle(fontSize: 16)),
+                              SizedBox(width: 4),
+                              Text('+91', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary)),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        // Number TextField
                         Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                isMobileTab = false;
-                                _loginController.clear();
-                              });
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              decoration: BoxDecoration(
-                                color: !isMobileTab ? Colors.white : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: !isMobileTab
-                                    ? [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.05),
-                                          blurRadius: 4,
-                                        )
-                                      ]
-                                    : [],
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Email',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: !isMobileTab ? AppColors.textPrimary : AppColors.textSecondary,
-                                ),
-                              ),
+                          child: TextField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(10),
+                            ],
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5),
+                            decoration: const InputDecoration(
+                              hintText: '98765 43210',
+                              hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 15, fontWeight: FontWeight.normal),
+                              border: InputBorder.none,
                             ),
+                            onSubmitted: (_) => _handleGetOtp(),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    isMobileTab ? 'Mobile Number' : 'Email Address',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: TextField(
-                      controller: _loginController,
-                      keyboardType: isMobileTab ? TextInputType.phone : TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        icon: Icon(
-                          isMobileTab ? Icons.phone : Icons.email,
-                          color: AppColors.textSecondary,
-                          size: 20,
-                        ),
-                        hintText: isMobileTab ? 'Enter your mobile number' : 'Enter your email address',
-                        hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 14),
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  const Row(
                     children: [
-                      const Text(
-                        'Password',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
+                      Icon(Icons.shield_outlined, size: 14, color: AppColors.success),
+                      SizedBox(width: 6),
                       Text(
-                        'Forgot?',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textSecondary.withValues(alpha: 0.8),
-                        ),
+                        '100% passwordless & secure via instant OTP',
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Quick Demo Autofill Chips for fast testing
+                  const Text(
+                    'Quick Test Numbers:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AppColors.textTertiary),
                   ),
                   const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: TextField(
-                      controller: _passwordController,
-                      obscureText: isPasswordHidden,
-                      decoration: InputDecoration(
-                        icon: const Icon(Icons.lock, color: AppColors.textSecondary, size: 20),
-                        hintText: 'Enter password',
-                        hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 14),
-                        border: InputBorder.none,
-                        suffixIcon: GestureDetector(
-                          onTap: () => setState(() => isPasswordHidden = !isPasswordHidden),
-                          child: Icon(
-                            isPasswordHidden ? Icons.visibility_off : Icons.visibility,
-                            color: AppColors.textSecondary,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      const Expanded(child: Divider()),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(
-                          'OR',
-                          style: TextStyle(
-                            color: AppColors.textTertiary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      ActionChip(
+                        avatar: const Icon(Icons.admin_panel_settings, size: 16, color: AppColors.primary),
+                        label: const Text('Admin (9876543210)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        backgroundColor: AppColors.primaryLight,
+                        onPressed: () {
+                          setState(() {
+                            _phoneController.text = '9876543210';
+                          });
+                        },
                       ),
-                      const Expanded(child: Divider()),
+                      ActionChip(
+                        avatar: const Icon(Icons.home, size: 16, color: AppColors.success),
+                        label: const Text('Resident (8888888888)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        backgroundColor: AppColors.successLight,
+                        onPressed: () {
+                          setState(() {
+                            _phoneController.text = '8888888888';
+                          });
+                        },
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () {
-                        final phone = isMobileTab ? _loginController.text.trim() : '';
-                        if (isMobileTab && phone.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Please enter your mobile number first.'),
-                              backgroundColor: AppColors.error,
-                            ),
-                          );
-                          return;
-                        }
-                        context.push('/otp', extra: phone);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        side: const BorderSide(color: AppColors.border),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.chat_bubble_outline, color: AppColors.textPrimary, size: 18),
-                          SizedBox(width: 8),
-                          Text(
-                            'Login with OTP',
-                            style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
                 ],
               ),
             ),
@@ -392,26 +264,27 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(left: 24, right: 24, bottom: 16, top: 16),
+          padding: const EdgeInsets.only(left: 24, right: 24, bottom: 20, top: 12),
           child: SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: _isLoading ? null : _handleLogin,
+              onPressed: _isLoading ? null : _handleGetOtp,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
               child: _isLoading
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                     )
                   : const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Log In'),
+                        Text('Get OTP', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                         SizedBox(width: 8),
-                        Icon(Icons.arrow_forward, size: 18),
+                        Icon(Icons.arrow_forward_rounded, size: 18),
                       ],
                     ),
             ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 
 class AdminControlsScreen extends StatefulWidget {
   const AdminControlsScreen({super.key});
@@ -16,10 +18,11 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = Provider.of<AppStateProvider>(context, listen: false);
       state.fetchPendingRequests();
+      state.fetchAdminFlats();
       state.fetchNotices();
       state.fetchRules();
     });
@@ -35,6 +38,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     final state = Provider.of<AppStateProvider>(context, listen: false);
     await Future.wait([
       state.fetchPendingRequests(),
+      state.fetchAdminFlats(),
       state.fetchNotices(),
       state.fetchRules(),
     ]);
@@ -50,20 +54,61 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const Text('Admin Controls', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8.0),
+            child: IconButton(
+              icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+              tooltip: 'Log Out',
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Confirm Logout'),
+                    content: const Text('Are you sure you want to log out of your Admin session?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Logout'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  final state = Provider.of<AppStateProvider>(context, listen: false);
+                  await state.logout();
+                  if (context.mounted) {
+                    context.go('/login');
+                  }
+                }
+              },
+            ),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppColors.primary,
           unselectedLabelColor: AppColors.textTertiary,
           indicatorColor: AppColors.primary,
           indicatorWeight: 3,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
           tabs: [
             Tab(
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text('Approvals'),
+                  const Flexible(child: Text('Approvals', overflow: TextOverflow.ellipsis)),
                   if (pendingCount > 0) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 3),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                       decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
@@ -76,6 +121,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                 ],
               ),
             ),
+            const Tab(text: 'Accounts'),
             const Tab(text: 'Notices'),
             const Tab(text: 'Rules'),
           ],
@@ -85,6 +131,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
         controller: _tabController,
         children: [
           _buildApprovalsTab(context, stateProvider),
+          _buildFlatAccountsTab(context, stateProvider),
           _buildNoticesTab(context, stateProvider),
           _buildRulesTab(context, stateProvider),
         ],
@@ -143,19 +190,24 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
         itemBuilder: (context, index) {
           final req = pending[index];
           final reqId = req['id']?.toString() ?? '';
-          final tenantName = req['user']?['name'] ?? 'Unknown Tenant';
+          final tenantName = req['user']?['name'] ?? 'Unknown Resident';
           final phone = req['user']?['phone'] ?? '';
           final email = req['user']?['email'] ?? '';
           final flatNo = req['flat']?['flatNumber'] ?? 'N/A';
           final wing = req['flat']?['wing'] ?? 'General';
-          final ownerName = req['ownerName'] ?? 'N/A';
+          final ownerName = req['primaryResidentName'] ?? req['ownerName'] ?? 'N/A';
+          final bool isAdditional = req['isAdditionalAccount'] == true || req['notes'] != null || (req['totalAccounts'] != null && (req['totalAccounts'] as int) > 1);
+          final int totalAccounts = req['totalAccounts'] ?? 1;
+          final String? notes = req['notes']?.toString();
 
           return Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(
+                color: isAdditional ? const Color(0xFFF59E0B) : AppColors.border,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,12 +233,36 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                   ],
                 ),
                 const SizedBox(height: 10),
+                if (isAdditional) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.shield_outlined, size: 16, color: Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Secondary Account Request: Flat already occupied by $ownerName ($totalAccounts accounts linked). Admin approval required.',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const Divider(),
                 const SizedBox(height: 8),
-                _buildInfoRow('Tenant Name', tenantName),
+                _buildInfoRow('Applicant Name', tenantName),
                 if (phone.isNotEmpty) _buildInfoRow('Phone No', phone),
                 if (email.isNotEmpty) _buildInfoRow('Email Address', email),
-                _buildInfoRow('Registered Owner', ownerName),
+                _buildInfoRow('Current Resident', ownerName),
+                if (notes != null && notes.isNotEmpty) _buildInfoRow('Request Note', notes),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -252,19 +328,48 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
   void _handleApproval(BuildContext context, String reqId, bool approve, String name) async {
     final state = Provider.of<AppStateProvider>(context, listen: false);
     
-    // Show progress loader
+    // Show progress loader on root navigator and keep its context reference
+    BuildContext? dialogContext;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      useRootNavigator: true,
+      builder: (dCtx) {
+        dialogContext = dCtx;
+        return const PopScope(
+          canPop: false,
+          child: Center(
+            child: Card(
+              color: Colors.white,
+              elevation: 4,
+              shape: CircleBorder(),
+              child: Padding(
+                padding: EdgeInsets.all(16.0),
+                child: CircularProgressIndicator(color: AppColors.primary),
+              ),
+            ),
+          ),
+        );
+      },
     );
 
-    final success = approve
-        ? await state.approveJoinRequest(reqId)
-        : await state.rejectJoinRequest(reqId);
+    bool success = false;
+    try {
+      success = approve
+          ? await state.approveJoinRequest(reqId)
+          : await state.rejectJoinRequest(reqId);
+    } catch (e) {
+      debugPrint('[HANDLE APPROVAL ERROR] $e');
+    } finally {
+      // Always dismiss the progress dialog reliably
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      } else if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
 
     if (mounted) {
-      Navigator.pop(context); // Close loader
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(success
@@ -280,7 +385,177 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     }
   }
 
-  // ─── Tab 2: Notices Board ───────────────────────────────────────────────────
+  // ─── Tab 2: Flats & Multi-Account Management ──────────────────────────────
+  Widget _buildFlatAccountsTab(BuildContext context, AppStateProvider provider) {
+    final flats = provider.adminFlats;
+
+    if (provider.isAdminFlatsLoading && flats.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    }
+
+    final totalAccounts = flats.fold<int>(0, (sum, f) => sum + (f['accountsCount'] as int? ?? (f['accounts'] is List ? (f['accounts'] as List).length : 0)));
+    final multiAccountFlats = flats.where((f) {
+      final int count = f['accountsCount'] as int? ?? (f['accounts'] is List ? (f['accounts'] as List).length : 0);
+      return count > 1;
+    }).length;
+
+    return RefreshIndicator(
+      onRefresh: _refreshData,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          // Summary Banner
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Flats', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text('${flats.length}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                    ],
+                  ),
+                ),
+                Container(width: 1, height: 30, color: AppColors.border),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Text('Accounts Linked', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text('$totalAccounts', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                    ],
+                  ),
+                ),
+                Container(width: 1, height: 30, color: AppColors.border),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const Text('Multi-Account Flats', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text('$multiAccountFlats', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.success)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Flats Cards
+          ...flats.map((flat) {
+            final String flatNo = flat['flatNumber']?.toString() ?? 'N/A';
+            final String wing = flat['wing']?.toString() ?? 'A';
+            final String resType = flat['residentType']?.toString().toUpperCase() == 'TENANT' ? 'Tenant' : 'Owner';
+            final int accountsCount = flat['accountsCount'] as int? ?? (flat['accounts'] is List ? (flat['accounts'] as List).length : 0);
+            final int maxAccounts = flat['maxAccounts'] as int? ?? 5;
+            final int pendingAcc = flat['pendingAccountsCount'] as int? ?? 0;
+            final String ownerName = flat['ownerName']?.toString() ?? flat['owner']?['name']?.toString() ?? 'Unoccupied';
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: pendingAcc > 0 ? AppColors.warning.withValues(alpha: 0.7) : AppColors.border,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Flat $flatNo',
+                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Wing $wing',
+                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: accountsCount > 0 ? const Color(0xFFF0FDF4) : AppColors.background,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '👥 $accountsCount/$maxAccounts Acc',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: accountsCount > 0 ? const Color(0xFF15803D) : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Resident: $ownerName ($resType)',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  if (pendingAcc > 0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '⏳ $pendingAcc secondary account pending approval',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.warning),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () => FlatAccountsBottomSheet.show(context, flat),
+                      icon: const Icon(Icons.manage_accounts_outlined, size: 16),
+                      label: const Text('Manage Accounts & Limits', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  // ─── Tab 3: Notices Board ───────────────────────────────────────────────────
   Widget _buildNoticesTab(BuildContext context, AppStateProvider provider) {
     final notices = provider.notices;
 

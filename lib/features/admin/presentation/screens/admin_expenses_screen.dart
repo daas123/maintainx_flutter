@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
@@ -22,6 +23,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
 
   String? _selectedMonthStr; // "Oct 2026"
   int? _selectedYear;
+  String _incomeSubTab = 'Maintenance'; // 'Maintenance' or 'Others'
 
   @override
   void initState() {
@@ -33,7 +35,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
 
     _loadExpenses();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<AppStateProvider>(context, listen: false).fetchIncomes();
+      final sp = Provider.of<AppStateProvider>(context, listen: false);
+      sp.fetchIncomes();
+      sp.fetchAdminBills();
     });
   }
 
@@ -133,6 +137,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
     String selectedCategory = 'CLEANING';
     int selectedMonth = now.month;
     int selectedYear = now.year;
+    bool isRecurring = false;
     final TextEditingController amountController = TextEditingController();
     final TextEditingController descController = TextEditingController();
 
@@ -161,9 +166,11 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Record New Expense',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        const Expanded(
+                          child: Text(
+                            'Record New Expense',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
@@ -177,6 +184,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       value: selectedCategory,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -270,6 +278,39 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isRecurring ? AppColors.primary.withValues(alpha: 0.08) : Colors.grey[50],
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isRecurring ? AppColors.primary : AppColors.border,
+                          width: isRecurring ? 1.5 : 1,
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        value: isRecurring,
+                        onChanged: (val) => setSheetState(() => isRecurring = val),
+                        title: const Row(
+                          children: [
+                            Icon(Icons.repeat, size: 18, color: AppColors.primary),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Repeat Every Month',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: const Text(
+                          'Auto-renews monthly (e.g. Security, Lift AMC, Housekeeping)',
+                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        ),
+                        activeColor: AppColors.primary,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      ),
+                    ),
                     const SizedBox(height: 24),
                     SizedBox(
                       width: double.infinity,
@@ -300,6 +341,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                               'description': desc,
                               'month': selectedMonth,
                               'year': selectedYear,
+                              'isRecurring': isRecurring,
                             });
 
                             if (res.data != null && res.data['success'] == true) {
@@ -308,8 +350,12 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                   const SnackBar(content: Text('Expense added successfully!'), backgroundColor: AppColors.success),
                                 );
                               }
-                              _loadExpenses();
-                              Provider.of<AppStateProvider>(context, listen: false).fetchExpenses();
+                              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                              final targetMonthStr = '${months[selectedMonth - 1]} $selectedYear';
+                              await _loadExpenses(monthName: targetMonthStr);
+                              if (mounted) {
+                                await Provider.of<AppStateProvider>(context, listen: false).fetchExpenses();
+                              }
                             }
                           } catch (e) {
                             if (mounted) {
@@ -317,7 +363,10 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                 const SnackBar(content: Text('Failed to post expense'), backgroundColor: AppColors.error),
                               );
                             }
-                            setState(() => _isLoading = false);
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isLoading = false);
+                            }
                           }
                         },
                         style: ElevatedButton.styleFrom(
@@ -344,6 +393,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
     String selectedPaymentMethod = 'NET_BANKING';
     int selectedMonth = now.month;
     int selectedYear = now.year;
+    bool isRecurring = false;
     final TextEditingController titleController = TextEditingController();
     final TextEditingController amountController = TextEditingController();
     final TextEditingController payerController = TextEditingController();
@@ -374,9 +424,11 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Record Other Society Revenue',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        const Expanded(
+                          child: Text(
+                            'Record Other Society Revenue',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
@@ -395,6 +447,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       value: selectedCategory,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -531,6 +584,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       value: selectedPaymentMethod,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -555,6 +609,39 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                         hintText: 'e.g. Agreement renewed till 2027',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isRecurring ? Colors.green.withValues(alpha: 0.08) : Colors.grey[50],
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isRecurring ? Colors.green : AppColors.border,
+                          width: isRecurring ? 1.5 : 1,
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        value: isRecurring,
+                        onChanged: (val) => setSheetState(() => isRecurring = val),
+                        title: const Row(
+                          children: [
+                            Icon(Icons.repeat, size: 18, color: Colors.green),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Repeat Every Month',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: const Text(
+                          'Auto-renews monthly (e.g. Commercial shop rent, Mobile tower lease)',
+                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        ),
+                        activeColor: Colors.green,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -590,6 +677,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                             year: selectedYear,
                             paymentMethod: selectedPaymentMethod,
                             notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : null,
+                            isRecurring: isRecurring,
                           );
 
                           if (mounted) {
@@ -640,7 +728,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
           indicatorWeight: 3,
           tabs: const [
             Tab(text: 'Expenses'),
-            Tab(text: 'Other Incomes'),
+            Tab(text: 'Incomes'),
           ],
         ),
       ),
@@ -884,6 +972,27 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                             item['date'] ?? 'Paid',
                                             style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
                                           ),
+                                          if (item['isRecurring'] == true) ...[
+                                            const SizedBox(height: 4),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primary.withValues(alpha: 0.12),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.repeat, size: 11, color: AppColors.primary),
+                                                  SizedBox(width: 3),
+                                                  Text(
+                                                    'Monthly Recurring',
+                                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -901,245 +1010,631 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                   ),
           ),
 
-          // ─── TAB 2: Other Incomes (Shop rent, terrace rent, etc.) ────────────
+          // ─── TAB 2: Incomes (Maintenance & Others) ─────────────────────────
           RefreshIndicator(
-            onRefresh: () => stateProvider.fetchIncomes(),
-            child: stateProvider.isIncomesLoading && stateProvider.incomes.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                : SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            onRefresh: () async {
+              final sp = Provider.of<AppStateProvider>(context, listen: false);
+              await Future.wait([
+                sp.fetchIncomes(),
+                sp.fetchAdminBills(),
+              ]);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Sub-tab Pill Switcher: Maintenance vs Others
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
                       children: [
-                        // Total Other Revenue Meter Card
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)],
-                            ),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.green.withValues(alpha: 0.2),
-                                blurRadius: 12,
-                                offset: const Offset(0, 6),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() => _incomeSubTab = 'Maintenance'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _incomeSubTab == 'Maintenance' ? AppColors.primary : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    'Other Society Revenue',
-                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                                  Icon(
+                                    Icons.receipt_long_rounded,
+                                    size: 15,
+                                    color: _incomeSubTab == 'Maintenance' ? Colors.white : AppColors.textSecondary,
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Text(
-                                      'Non-Maintenance',
-                                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Maintenance',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: _incomeSubTab == 'Maintenance' ? Colors.white : AppColors.textSecondary,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '₹${stateProvider.totalIncomes.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}',
-                                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 10),
-                              const Text(
-                                'Shop rent, mobile tower lease, community hall & common space earnings',
-                                style: TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 20),
-
-                        // Incomes List Header
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Revenue Ledger Log (${stateProvider.incomes.length})',
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        if (stateProvider.incomes.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(32),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            alignment: Alignment.center,
-                            child: Column(
-                              children: [
-                                Icon(Icons.storefront_outlined, color: AppColors.primary.withValues(alpha: 0.4), size: 48),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'No Other Revenue Recorded',
-                                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Tap "+ Record Income" below to add shop rent, terrace/tower lease, or community hall rent.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: stateProvider.incomes.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 10),
-                            itemBuilder: (context, index) {
-                              final item = stateProvider.incomes[index];
-                              final icon = _getIncomeIcon(item['category'] ?? '');
-                              final double amt = double.tryParse(item['amount']?.toString() ?? '0') ?? 0.0;
-                              final payer = item['payerName'] ?? 'Direct';
-                              final receipt = item['receiptNo'] ?? '';
-                              final title = item['title'] ?? 'Society Income';
-                              final notes = item['notes'] ?? '';
-
-                              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                              final m = item['month'] != null && item['month'] >= 1 && item['month'] <= 12
-                                  ? months[item['month'] - 1]
-                                  : '';
-                              final period = m.isNotEmpty ? '$m ${item['year'] ?? ''}' : '';
-
-                              return Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.green.withValues(alpha: 0.1),
-                                        shape: BoxShape.circle,
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() => _incomeSubTab = 'Others'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _incomeSubTab == 'Others' ? AppColors.primary : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.storefront_rounded,
+                                    size: 15,
+                                    color: _incomeSubTab == 'Others' ? Colors.white : AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Others',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: _incomeSubTab == 'Others' ? Colors.white : AppColors.textSecondary,
                                       ),
-                                      child: Icon(icon, color: Colors.green[700], size: 20),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            title,
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Payer: $payer • $period',
-                                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                          ),
-                                          if (receipt.isNotEmpty) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Receipt: $receipt',
-                                              style: const TextStyle(fontSize: 10, color: AppColors.textTertiary),
-                                            ),
-                                          ],
-                                          if (notes.isNotEmpty) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              notes,
-                                              style: const TextStyle(fontSize: 10, fontStyle: FontStyle.italic, color: AppColors.textSecondary),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '+₹${amt.toStringAsFixed(0)}',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 15,
-                                            color: Colors.green[700],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        IconButton(
-                                          icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(),
-                                          tooltip: 'Delete Income',
-                                          onPressed: () {
-                                            showDialog(
-                                              context: context,
-                                              builder: (ctx) => AlertDialog(
-                                                title: const Text('Delete Revenue Record?'),
-                                                content: Text('Are you sure you want to delete "$title" (₹$amt)?'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.pop(ctx),
-                                                    child: const Text('Cancel'),
-                                                  ),
-                                                  ElevatedButton(
-                                                    onPressed: () async {
-                                                      Navigator.pop(ctx);
-                                                      await stateProvider.deleteIncome(item['id']);
-                                                    },
-                                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-                                                    child: const Text('Delete'),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
+                        ),
                       ],
                     ),
                   ),
+
+                  // SUB-TAB VIEW: Maintenance or Others
+                  if (_incomeSubTab == 'Maintenance')
+                    _buildMaintenanceIncomeSection(stateProvider)
+                  else
+                    _buildOtherIncomeSection(stateProvider),
+                ],
+              ),
+            ),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _tabController.index == 0 ? _showAddExpenseBottomSheet : _showAddIncomeBottomSheet,
-        backgroundColor: _tabController.index == 0 ? AppColors.primary : Colors.green[700],
+        onPressed: _tabController.index == 0
+            ? _showAddExpenseBottomSheet
+            : (_incomeSubTab == 'Others'
+                ? _showAddIncomeBottomSheet
+                : () {
+                    try {
+                      context.push('/admin/billing');
+                    } catch (_) {}
+                  }),
+        backgroundColor: _tabController.index == 0
+            ? AppColors.primary
+            : (_incomeSubTab == 'Others' ? Colors.green[700] : AppColors.primary),
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
+        icon: Icon(_tabController.index == 0
+            ? Icons.add
+            : (_incomeSubTab == 'Others' ? Icons.add : Icons.receipt_long_rounded)),
         label: Text(
-          _tabController.index == 0 ? 'Add Expense' : 'Record Income',
+          _tabController.index == 0
+              ? 'Add Expense'
+              : (_incomeSubTab == 'Others' ? 'Record Income' : 'Manage Bills'),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
+    );
+  }
+
+  Widget _buildMaintenanceIncomeSection(AppStateProvider stateProvider) {
+    if (stateProvider.isAdminBillsLoading && stateProvider.adminBills.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      );
+    }
+
+    final bills = stateProvider.adminBills;
+    final paidBills = bills.where((b) => b['status']?.toString().toUpperCase() == 'PAID').toList();
+    final double totalCollected = paidBills.fold(
+      0.0,
+      (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0),
+    );
+    final double totalBilled = bills.fold(
+      0.0,
+      (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0),
+    );
+    final double collectionRate = totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Total Maintenance Collection Meter Card
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF1E88E5), Color(0xFF0D47A1)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E88E5).withValues(alpha: 0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Society Maintenance Revenue',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${collectionRate.toStringAsFixed(0)}% Collected',
+                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '₹${totalCollected.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}',
+                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Total Billed: ₹${totalBilled.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Paid Flats: ${paidBills.length}/${bills.length}',
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Paid Collections Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Maintenance Collections (${paidBills.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        if (paidBills.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            alignment: Alignment.center,
+            child: Column(
+              children: [
+                Icon(Icons.receipt_long_outlined, color: AppColors.primary.withValues(alpha: 0.4), size: 48),
+                const SizedBox(height: 12),
+                const Text(
+                  'No Maintenance Collected Yet',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Paid maintenance payments from residents will appear here automatically.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: paidBills.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final bill = paidBills[index];
+              final flat = bill['flat'];
+              final flatNo = flat != null ? flat['flatNumber'] ?? 'N/A' : 'N/A';
+              final wing = flat != null ? flat['wing'] ?? 'General' : 'General';
+              final owner = flat != null ? flat['owner'] : null;
+              final ownerName = owner != null ? owner['name'] ?? 'Flat Resident' : 'Flat Resident';
+              final double amt = double.tryParse(bill['totalAmount']?.toString() ?? '0') ?? 0.0;
+
+              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              final m = bill['month'] != null && bill['month'] >= 1 && bill['month'] <= 12
+                  ? months[bill['month'] - 1]
+                  : '';
+              final period = m.isNotEmpty ? '$m ${bill['year'] ?? ''}' : '';
+
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.verified_rounded, color: Colors.green[700], size: 20),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Flat $flatNo ($wing)',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Paid by $ownerName • $period',
+                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'Maintenance Paid',
+                              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.green[800]),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '+₹${amt.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: Colors.green[700],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildOtherIncomeSection(AppStateProvider stateProvider) {
+    if (stateProvider.isIncomesLoading && stateProvider.incomes.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Total Other Revenue Meter Card
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.green.withValues(alpha: 0.2),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Other Society Revenue',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'Non-Maintenance',
+                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '₹${stateProvider.totalIncomes.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}',
+                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Shop rent, mobile tower lease, community hall & common space earnings',
+                style: TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Incomes List Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Revenue Ledger Log (${stateProvider.incomes.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        if (stateProvider.incomes.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            alignment: Alignment.center,
+            child: Column(
+              children: [
+                Icon(Icons.storefront_outlined, color: AppColors.primary.withValues(alpha: 0.4), size: 48),
+                const SizedBox(height: 12),
+                const Text(
+                  'No Other Revenue Recorded',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Tap "+ Record Income" below to add shop rent, terrace/tower lease, or community hall rent.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: stateProvider.incomes.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final item = stateProvider.incomes[index];
+              final icon = _getIncomeIcon(item['category'] ?? '');
+              final double amt = double.tryParse(item['amount']?.toString() ?? '0') ?? 0.0;
+              final payer = item['payerName'] ?? 'Direct';
+              final receipt = item['receiptNo'] ?? '';
+              final title = item['title'] ?? 'Society Income';
+              final notes = item['notes'] ?? '';
+
+              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              final m = item['month'] != null && item['month'] >= 1 && item['month'] <= 12
+                  ? months[item['month'] - 1]
+                  : '';
+              final period = m.isNotEmpty ? '$m ${item['year'] ?? ''}' : '';
+
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, color: Colors.green[700], size: 20),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Payer: $payer • $period',
+                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          ),
+                          if (receipt.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Receipt: $receipt',
+                              style: const TextStyle(fontSize: 10, color: AppColors.textTertiary),
+                            ),
+                          ],
+                          if (notes.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              notes,
+                              style: const TextStyle(fontSize: 10, fontStyle: FontStyle.italic, color: AppColors.textSecondary),
+                            ),
+                          ],
+                          if (item['isRecurring'] == true) ...[
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.green.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.repeat, size: 11, color: Colors.green[800]),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    'Monthly Recurring',
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green[800]),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '+₹${amt.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Delete Income',
+                          onPressed: () {
+                            showDialog(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Delete Revenue Record?'),
+                                content: Text('Are you sure you want to delete "$title" (₹$amt)?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      Navigator.pop(ctx);
+                                      await stateProvider.deleteIncome(item['id']);
+                                    },
+                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 }

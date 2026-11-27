@@ -67,12 +67,14 @@ class CommitteeScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Text(
-                        'Verified Leadership',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                      const Expanded(
+                        child: Text(
+                          'Verified Leadership',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                     ],
@@ -246,9 +248,11 @@ class CommitteeScreen extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           color: AppColors.textPrimary,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
                             Icons.apartment_rounded,
@@ -256,11 +260,14 @@ class CommitteeScreen extends StatelessWidget {
                             color: AppColors.textTertiary,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Flat ${member.flatNo}',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textSecondary,
+                          Flexible(
+                            child: Text(
+                              'Flat ${member.flatNo}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -333,7 +340,7 @@ class CommitteeScreen extends StatelessWidget {
                 Expanded(
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
                       backgroundColor: themeColor,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -343,7 +350,7 @@ class CommitteeScreen extends StatelessWidget {
                     onPressed: () => _handleContactAction(context, member, 'Call'),
                     icon: const Icon(Icons.call_rounded, size: 16, color: Colors.white),
                     label: const Text(
-                      'Call Official',
+                      'Call',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,

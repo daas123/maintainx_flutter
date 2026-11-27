@@ -62,7 +62,7 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Hello, ${stateProvider.userName}',
+                          'Flat ${activeFlat.flatNo}',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -97,7 +97,7 @@ class DashboardScreen extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            'Flat ${activeFlat.flatNo} • ${activeFlat.buildingName}',
+                            '${stateProvider.userName} • ${activeFlat.buildingName}',
                             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: AppColors.primary,
                               fontWeight: FontWeight.bold,
@@ -115,6 +115,60 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          if (stateProvider.isUserAdmin) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  stateProvider.setAdminMode(true);
+                  context.go('/admin/dashboard');
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Row(
+                        children: const [
+                          Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                          SizedBox(width: 10),
+                          Text(
+                            'Switched to Admin Portal',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      backgroundColor: AppColors.primary,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(Icons.shield_rounded, color: AppColors.primary, size: 15),
+                      SizedBox(width: 5),
+                      Text(
+                        'Admin Portal',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           GestureDetector(
             onTap: () => context.push('/notifications'),
             child: Stack(
@@ -179,10 +233,14 @@ class DashboardScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          activeFlat.dues,
-                          style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Text(
+                            activeFlat.dues,
+                            style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
@@ -383,7 +441,15 @@ class DashboardScreen extends StatelessWidget {
       child: GestureDetector(
         onTap: () {
           if (route != null) {
-            context.push(route);
+            if (route == '/billing') {
+              context.go('/billing');
+            } else if (route == '/expenses') {
+              context.go('/expenses');
+            } else if (route == '/profile') {
+              context.go('/profile');
+            } else {
+              context.push(route);
+            }
           } else {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Coming soon!')));
           }
@@ -466,24 +532,29 @@ class DashboardScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: notice.tagBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          notice.tag,
-                          style: TextStyle(
-                            color: notice.tagColor,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.3,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: notice.tagBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            notice.tag,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: notice.tagColor,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.3,
+                            ),
                           ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         notice.date,
                         style: const TextStyle(
@@ -1307,7 +1378,7 @@ class DashboardScreen extends StatelessWidget {
             child: Row(
               children: [
                 Icon(greetingIcon, color: Colors.orangeAccent, size: 22),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1326,7 +1397,7 @@ class DashboardScreen extends StatelessWidget {
                       Text(
                         provider.userName,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: AppColors.textPrimary,
                         ),
@@ -1338,27 +1409,33 @@ class DashboardScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.cloud_queue_rounded, color: AppColors.primary, size: 16),
-                const SizedBox(width: 6),
-                Text(
-                  '$weatherTemp • $aqiText',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_queue_rounded, color: AppColors.primary, size: 16),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      '$weatherTemp • $aqiText',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -1466,20 +1543,24 @@ class DashboardScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Collected (This Month)',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    collectionText,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Collected (This Month)',
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      collectionText,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${(collectionRatio * 100).round()}%',
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.success),

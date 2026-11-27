@@ -57,87 +57,190 @@ class ProfileScreen extends StatelessWidget {
                         )
                       ],
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: provider.isAdminMode
+                                    ? Colors.white.withValues(alpha: 0.2)
+                                    : AppColors.primaryLight,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                provider.isAdminMode ? Icons.shield_rounded : Icons.home_rounded,
+                                color: provider.isAdminMode ? Colors.white : AppColors.primary,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Active Role: ${provider.isAdminMode ? "Admin Console" : "Resident Portal"}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14.5,
+                                      color: provider.isAdminMode ? Colors.white : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    provider.isAdminMode
+                                        ? 'Society billing, approvals, expenses & notices'
+                                        : 'Personal dues, maintenance tickets & utilities',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: provider.isAdminMode
+                                          ? Colors.white.withValues(alpha: 0.8)
+                                          : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        // 2-Way Segmented Switcher Pills
                         Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: provider.isAdminMode
-                               ? Colors.white.withValues(alpha: 0.2)
-                                : AppColors.primaryLight,
-                            shape: BoxShape.circle,
+                                ? Colors.white.withValues(alpha: 0.15)
+                                : AppColors.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: provider.isAdminMode
+                                  ? Colors.white.withValues(alpha: 0.25)
+                                  : AppColors.border,
+                            ),
                           ),
-                          child: Icon(
-                            provider.isAdminMode ? Icons.admin_panel_settings : Icons.home,
-                            color: provider.isAdminMode ? Colors.white : AppColors.primary,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
                             children: [
-                              Text(
-                                provider.isAdminMode ? 'Manager Console Active' : 'Resident View Active',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                  color: provider.isAdminMode ? Colors.white : AppColors.textPrimary,
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () {
+                                    if (provider.isAdminMode) {
+                                      provider.setAdminMode(false);
+                                      context.go('/dashboard');
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Row(
+                                            children: const [
+                                              Icon(Icons.home_rounded, color: Colors.white, size: 18),
+                                              SizedBox(width: 10),
+                                              Text(
+                                                'Switched to Resident View',
+                                                style: TextStyle(fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
+                                          backgroundColor: AppColors.success,
+                                          behavior: SnackBarBehavior.floating,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: !provider.isAdminMode
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.home_rounded,
+                                          size: 15,
+                                          color: !provider.isAdminMode ? Colors.white : (provider.isAdminMode ? Colors.white70 : AppColors.textSecondary),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Resident View',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                            color: !provider.isAdminMode ? Colors.white : (provider.isAdminMode ? Colors.white70 : AppColors.textSecondary),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                provider.isAdminMode
-                                    ? 'Showing administrative controls & tools.'
-                                    : 'Showing dues, personal ledger & utilities.',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: provider.isAdminMode
-                                      ? Colors.white.withValues(alpha: 0.8)
-                                      : AppColors.textSecondary,
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () {
+                                    if (!provider.isAdminMode) {
+                                      provider.setAdminMode(true);
+                                      context.go('/admin/dashboard');
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Row(
+                                            children: const [
+                                              Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                                              SizedBox(width: 10),
+                                              Text(
+                                                'Switched to Admin Portal',
+                                                style: TextStyle(fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
+                                          backgroundColor: AppColors.primary,
+                                          behavior: SnackBarBehavior.floating,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: provider.isAdminMode
+                                          ? Colors.white
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.shield_rounded,
+                                          size: 15,
+                                          color: provider.isAdminMode ? AppColors.primary : AppColors.textSecondary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Admin Portal',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                            color: provider.isAdminMode ? AppColors.primary : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        Switch.adaptive(
-                          value: provider.isAdminMode,
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: Colors.white.withValues(alpha: 0.3),
-                          inactiveThumbColor: AppColors.primary,
-                          inactiveTrackColor: AppColors.primaryLight,
-                          onChanged: (val) {
-                            provider.setAdminMode(val);
-                            if (val) {
-                              context.go('/admin/dashboard');
-                            }
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    Icon(
-                                      val ? Icons.admin_panel_settings : Icons.home,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        val
-                                            ? 'Switched to Manager Console (Admin Mode)'
-                                            : 'Switched to Resident View',
-                                        style: const TextStyle(fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                backgroundColor: val ? AppColors.primary : AppColors.success,
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                              ),
-                            );
-                          },
                         ),
                       ],
                     ),
@@ -295,14 +398,17 @@ class ProfileScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'My Connected Flats',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                    const Expanded(
+                      child: Text(
+                        'My Connected Flats',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
@@ -526,15 +632,19 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.add_circle_outline, color: AppColors.primary, size: 20),
                         SizedBox(width: 8),
-                        Text(
-                          'Add Building Address / Flat',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                        Flexible(
+                          child: Text(
+                            'Add Building Address / Flat',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ],
@@ -653,9 +763,11 @@ class ProfileScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Edit Profile Details',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    const Expanded(
+                      child: Text(
+                        'Edit Profile Details',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close, color: AppColors.textSecondary),

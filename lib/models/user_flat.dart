@@ -1,12 +1,46 @@
 import 'package:flutter/material.dart';
 
+class BillBreakdownItem {
+  final int sr;
+  final String particulars;
+  final double amount;
+  final String category;
+
+  BillBreakdownItem({
+    required this.sr,
+    required this.particulars,
+    required this.amount,
+    this.category = 'OTHER',
+  });
+
+  factory BillBreakdownItem.fromJson(Map<String, dynamic> json) {
+    return BillBreakdownItem(
+      sr: json['sr'] != null ? int.tryParse(json['sr'].toString()) ?? 1 : 1,
+      particulars: json['particulars']?.toString() ?? json['label']?.toString() ?? 'Maintenance Charges',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      category: json['category']?.toString() ?? 'OTHER',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'sr': sr,
+    'particulars': particulars,
+    'amount': amount,
+    'category': category,
+  };
+}
+
 class OutstandingDetail {
   final String id;
   final String month;
   final String amount;
   final String dueDate;
   final String status; // 'Current', 'Overdue'
+  final String billNo;
+  final String billDate;
+  final String amountInWords;
   final double baseAmount;
+  final List<BillBreakdownItem> breakdown;
   final double lateFee;
   final double fineAmount;
   final String fineReason;
@@ -19,7 +53,11 @@ class OutstandingDetail {
     required this.amount,
     required this.dueDate,
     required this.status,
+    this.billNo = '',
+    this.billDate = '',
+    this.amountInWords = '',
     this.baseAmount = 0.0,
+    this.breakdown = const [],
     this.lateFee = 0.0,
     this.fineAmount = 0.0,
     this.fineReason = '',
@@ -28,13 +66,18 @@ class OutstandingDetail {
   });
 
   factory OutstandingDetail.fromJson(Map<String, dynamic> json) {
+    final rawBreakdown = json['breakdown'] as List<dynamic>? ?? [];
     return OutstandingDetail(
       id: json['id'] ?? '',
       month: json['month'] ?? '',
       amount: json['amount'] ?? '',
       dueDate: json['dueDate'] ?? '',
       status: json['status'] ?? '',
+      billNo: json['billNo']?.toString() ?? '',
+      billDate: json['billDate']?.toString() ?? '',
+      amountInWords: json['amountInWords']?.toString() ?? '',
       baseAmount: (json['baseAmount'] as num?)?.toDouble() ?? 0.0,
+      breakdown: rawBreakdown.map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b))).toList(),
       lateFee: (json['lateFee'] as num?)?.toDouble() ?? 0.0,
       fineAmount: (json['fineAmount'] as num?)?.toDouble() ?? 0.0,
       fineReason: json['fineReason'] ?? '',
@@ -50,7 +93,11 @@ class OutstandingDetail {
       'amount': amount,
       'dueDate': dueDate,
       'status': status,
+      'billNo': billNo,
+      'billDate': billDate,
+      'amountInWords': amountInWords,
       'baseAmount': baseAmount,
+      'breakdown': breakdown.map((b) => b.toJson()).toList(),
       'lateFee': lateFee,
       'fineAmount': fineAmount,
       'fineReason': fineReason,
@@ -306,7 +353,11 @@ class PaymentHistoryItem {
   final String transactionId;
   final String paymentMode;
   final String receiptNo;
+  final String billNo;
+  final String billDate;
+  final String amountInWords;
   final double baseAmount;
+  final List<BillBreakdownItem> breakdown;
   final double lateFee;
   final double fineAmount;
   final String fineReason;
@@ -320,7 +371,11 @@ class PaymentHistoryItem {
     required this.transactionId,
     required this.paymentMode,
     required this.receiptNo,
+    this.billNo = '',
+    this.billDate = '',
+    this.amountInWords = '',
     this.baseAmount = 0.0,
+    this.breakdown = const [],
     this.lateFee = 0.0,
     this.fineAmount = 0.0,
     this.fineReason = '',

@@ -15,16 +15,98 @@ class OtpScreen extends StatefulWidget {
 class _OtpScreenState extends State<OtpScreen> {
   String _otpCode = '';
   final FocusNode _focusNode = FocusNode();
+  final TextEditingController _otpController = TextEditingController();
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      FocusScope.of(context).requestFocus(_focusNode);
+    });
+  }
 
   @override
   void dispose() {
     _focusNode.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  String get _cleanPhoneNumber {
+    final raw = widget.phoneNumber ?? '';
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('91') && digits.length == 12) {
+      return digits.substring(2);
+    }
+    return digits;
+  }
+
+  Future<void> _handleVerify() async {
+    if (_otpCode.length != 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter the 4-digit OTP code.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    final phone = _cleanPhoneNumber;
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Mobile number missing. Please go back and enter your number.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final success = await Provider.of<AppStateProvider>(context, listen: false)
+          .loginWithOtp(phone, _otpCode);
+
+      if (success && mounted) {
+        final state = Provider.of<AppStateProvider>(context, listen: false);
+        if (state.isAdminMode) {
+          context.go('/admin/dashboard');
+        } else if (state.hasApprovedFlat) {
+          context.go('/dashboard');
+        } else {
+          context.go('/verification');
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Invalid OTP code. For demo, use "0000".'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Login failed: ${err.toString()}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final phoneDisplay = _cleanPhoneNumber.isNotEmpty ? '+91 $_cleanPhoneNumber' : 'your mobile number';
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -61,17 +143,25 @@ class _OtpScreenState extends State<OtpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Verify OTP', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+            const Text(
+              'Verify OTP',
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            ),
             const SizedBox(height: 8),
-            const Text('Enter the 4-digit code sent to your registered mobile number.', style: TextStyle(color: AppColors.textSecondary, fontSize: 14, height: 1.5)),
-            const SizedBox(height: 40),
+            Text(
+              'Enter the 4-digit code sent to $phoneDisplay',
+              style: const TextStyle(color: AppColors.textSecondary, fontSize: 14, height: 1.5),
+            ),
+            const SizedBox(height: 36),
+
+            // OTP Boxes
             Stack(
               alignment: Alignment.center,
               children: [
-                // Hidden TextField for input capture
                 Opacity(
                   opacity: 0,
                   child: TextField(
+                    controller: _otpController,
                     focusNode: _focusNode,
                     maxLength: 4,
                     keyboardType: TextInputType.number,
@@ -79,10 +169,12 @@ class _OtpScreenState extends State<OtpScreen> {
                       setState(() {
                         _otpCode = val;
                       });
+                      if (val.length == 4) {
+                        _handleVerify();
+                      }
                     },
                   ),
                 ),
-                // Visual Boxes
                 GestureDetector(
                   onTap: () => FocusScope.of(context).requestFocus(_focusNode),
                   child: Row(
@@ -96,11 +188,25 @@ class _OtpScreenState extends State<OtpScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: index == _otpCode.length ? AppColors.primary : AppColors.border, width: index == _otpCode.length ? 2 : 1),
+                          border: Border.all(
+                            color: index == _otpCode.length ? AppColors.primary : AppColors.border,
+                            width: index == _otpCode.length ? 2 : 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
                         child: Text(
                           hasDigit ? _otpCode[index] : '-',
-                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: hasDigit ? AppColors.textPrimary : AppColors.textTertiary),
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            color: hasDigit ? AppColors.textPrimary : AppColors.textTertiary,
+                          ),
                         ),
                       );
                     }),
@@ -108,11 +214,31 @@ class _OtpScreenState extends State<OtpScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
+
+            // Fast Demo Code Autofill
+            Center(
+              child: ActionChip(
+                avatar: const Icon(Icons.bolt_rounded, size: 16, color: AppColors.primary),
+                label: const Text('Tap to autofill demo OTP: 0000', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                backgroundColor: AppColors.primaryLight,
+                onPressed: () {
+                  setState(() {
+                    _otpCode = '0000';
+                    _otpController.text = '0000';
+                  });
+                  _handleVerify();
+                },
+              ),
+            ),
+            const SizedBox(height: 20),
+
             Center(
               child: TextButton(
                 onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OTP Resent!')));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('A new OTP has been sent to your mobile number!')),
+                  );
                 },
                 child: const Text('Resend Code', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
               ),
@@ -122,82 +248,22 @@ class _OtpScreenState extends State<OtpScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(left: 24, right: 24, bottom: 16, top: 16),
+          padding: const EdgeInsets.only(left: 24, right: 24, bottom: 20, top: 12),
           child: SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: _isLoading
-                  ? null
-                  : () async {
-                      if (_otpCode.length != 4) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Please enter the 4-digit OTP.'),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
-                        return;
-                      }
-
-                      final phone = widget.phoneNumber ?? '';
-                      if (phone.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Phone number is missing. Please enter it on the login screen.'),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
-                        return;
-                      }
-
-                      setState(() => _isLoading = true);
-
-                      try {
-                        final success = await Provider.of<AppStateProvider>(context, listen: false)
-                            .loginWithOtp(phone, _otpCode);
-
-                        if (success && context.mounted) {
-                          final state = Provider.of<AppStateProvider>(context, listen: false);
-                          if (state.isAdminMode) {
-                            context.go('/admin/dashboard');
-                          } else if (state.hasApprovedFlat) {
-                            context.go('/dashboard');
-                          } else {
-                            context.go('/verification');
-                          }
-                        } else if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Invalid OTP code. Use "0000".'),
-                              backgroundColor: AppColors.error,
-                            ),
-                          );
-                        }
-                      } catch (err) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('OTP Login failed: ${err.toString()}'),
-                              backgroundColor: AppColors.error,
-                            ),
-                          );
-                        }
-                      } finally {
-                        if (context.mounted) {
-                          setState(() => _isLoading = false);
-                        }
-                      }
-                    },
+              onPressed: _isLoading ? null : _handleVerify,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
               child: _isLoading
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                     )
-                  : const Text('Verify & Login'),
+                  : const Text('Verify & Proceed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ),
           ),
         ),

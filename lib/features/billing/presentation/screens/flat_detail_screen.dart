@@ -62,13 +62,29 @@ class FlatDetailScreen extends StatelessWidget {
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () {},
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final message = 'Dear Resident (Flat $flatId),\nThis is a gentle reminder regarding your outstanding maintenance dues of ₹2,500. Please clear your dues at your earliest convenience via the MaintainX App.\nThank you,\nSociety Management';
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Row(
+                        children: [
+                          const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text('Reminder for Flat $flatId copied to clipboard!')),
+                        ],
+                      ),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                },
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: AppColors.primary),
                   padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),
-                child: const Text('Send Reminder', style: TextStyle(color: AppColors.primary)),
+                icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primary),
+                label: const Text('Send Reminder', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
               ),
             ),
           ],

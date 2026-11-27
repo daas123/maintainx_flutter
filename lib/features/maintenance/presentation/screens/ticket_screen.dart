@@ -174,8 +174,14 @@ class _TicketScreenState extends State<TicketScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   onPressed: () {
-                    Navigator.pop(dialogCtx); // close dialog
-                    context.pop(); // return to dashboard
+                    Navigator.of(dialogCtx).pop(); // close dialog
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    } else {
+                      try {
+                        context.go('/dashboard');
+                      } catch (_) {}
+                    }
                   },
                   child: const Text(
                     'Back to Dashboard',

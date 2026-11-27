@@ -1,0 +1,641 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
+
+class FlatAccountsBottomSheet extends StatefulWidget {
+  final Map<String, dynamic> flat;
+
+  const FlatAccountsBottomSheet({super.key, required this.flat});
+
+  static void show(BuildContext context, Map<String, dynamic> flat) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => FlatAccountsBottomSheet(flat: flat),
+    );
+  }
+
+  @override
+  State<FlatAccountsBottomSheet> createState() => _FlatAccountsBottomSheetState();
+}
+
+class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
+  late int _maxAccounts;
+
+  @override
+  void initState() {
+    super.initState();
+    _maxAccounts = widget.flat['maxAccounts'] ?? 5;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AppStateProvider>();
+    final flatId = widget.flat['id']?.toString() ?? '';
+    final flatNo = widget.flat['flatNumber']?.toString() ?? 'N/A';
+    final wing = widget.flat['wing']?.toString() ?? 'A';
+    final floor = widget.flat['floor'] != null ? 'Floor ${widget.flat['floor']}' : 'Floor 1';
+    final primaryName = widget.flat['ownerName']?.toString() ?? widget.flat['owner']?['name']?.toString() ?? 'Unoccupied';
+
+    // Find the latest flat data from state
+    final latestFlat = provider.adminFlats.firstWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatNo,
+      orElse: () => widget.flat,
+    );
+
+    final List<dynamic> accounts = latestFlat['accounts'] is List ? (latestFlat['accounts'] as List) : [];
+    final int activeCount = accounts.where((a) => a['status'] == 'APPROVED').length;
+    final int pendingCount = accounts.where((a) => a['status'] == 'PENDING').length;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.85,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Drag handle
+          const SizedBox(height: 12),
+          Container(
+            width: 44,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.border,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Header Bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Flat $flatNo ($wing)',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              wing.startsWith('Wing') ? wing : 'Wing $wing',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '$floor • Primary Resident: $primaryName',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Divider(height: 1),
+
+          // Scrollable Content
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(20),
+              children: [
+                // Account Capacity & Limit Management Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.people_alt_outlined, color: AppColors.primary, size: 18),
+                                const SizedBox(width: 6),
+                                const Flexible(
+                                  child: Text(
+                                    'Accounts on Flat',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: pendingCount > 0 ? const Color(0xFFFEF3C7) : AppColors.successLight,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${accounts.length} of $_maxAccounts Max',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: pendingCount > 0 ? const Color(0xFFD97706) : AppColors.success,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Text(
+                            'Active: $activeCount  •  Pending: $pendingCount',
+                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          ),
+                          // Stepper to adjust Max Accounts
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Max: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
+                              IconButton(
+                                constraints: const BoxConstraints(),
+                                padding: const EdgeInsets.all(4),
+                                icon: const Icon(Icons.remove_circle_outline, size: 18, color: AppColors.textSecondary),
+                                onPressed: _maxAccounts > 1
+                                    ? () async {
+                                        setState(() => _maxAccounts--);
+                                        await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                      }
+                                    : null,
+                              ),
+                              Text('$_maxAccounts', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                              IconButton(
+                                constraints: const BoxConstraints(),
+                                padding: const EdgeInsets.all(4),
+                                icon: const Icon(Icons.add_circle_outline, size: 18, color: AppColors.primary),
+                                onPressed: _maxAccounts < 10
+                                    ? () async {
+                                        setState(() => _maxAccounts++);
+                                        await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                      }
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Rule: Once a resident is attached, any secondary account registering for this flat requires Admin approval.',
+                        style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary, fontStyle: FontStyle.italic),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Accounts List Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Linked Accounts (${accounts.length})',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (accounts.length < _maxAccounts)
+                      Flexible(
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => _showAddAccountDialog(context, provider, flatNo, wing),
+                          icon: const Icon(Icons.person_add_alt, size: 15, color: AppColors.primary),
+                          label: const Text('Add Account', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // Empty Accounts State
+                if (accounts.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.person_outline, size: 36, color: AppColors.textTertiary),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'No registered accounts on this flat yet.',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'When a resident registers on this flat, their account will be tracked here.',
+                          style: TextStyle(fontSize: 11, color: AppColors.textTertiary),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ...accounts.map<Widget>((acc) {
+                    final accMap = Map<String, dynamic>.from(acc as Map);
+                    final String userFlatId = accMap['userFlatId']?.toString() ?? accMap['id']?.toString() ?? '';
+                    final String name = accMap['name']?.toString() ?? 'Resident';
+                    final String phone = accMap['phone']?.toString() ?? '';
+                    final String role = accMap['role']?.toString().toUpperCase() ?? 'RESIDENT';
+                    final String status = accMap['status']?.toString().toUpperCase() ?? 'APPROVED';
+                    final String? notes = accMap['notes']?.toString();
+                    final bool isPending = status == 'PENDING';
+
+                    final Color roleBg = role == 'OWNER'
+                        ? const Color(0xFFEEF2FF)
+                        : (role == 'TENANT' ? const Color(0xFFE0F2FE) : const Color(0xFFF0FDF4));
+                    final Color roleColor = role == 'OWNER'
+                        ? const Color(0xFF4338CA)
+                        : (role == 'TENANT' ? const Color(0xFF0369A1) : const Color(0xFF15803D));
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isPending ? AppColors.warning.withValues(alpha: 0.6) : AppColors.border,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.02),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: roleBg,
+                                child: Text(
+                                  name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: roleColor),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: roleBg,
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            role,
+                                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: roleColor),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      phone.isNotEmpty ? '📞 $phone' : 'No mobile registered',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isPending ? const Color(0xFFFEF3C7) : AppColors.successLight,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isPending ? Icons.hourglass_top_rounded : Icons.check_circle_rounded,
+                                      size: 11,
+                                      color: isPending ? const Color(0xFFD97706) : AppColors.success,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      isPending ? 'Pending' : 'Approved',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: isPending ? const Color(0xFFD97706) : AppColors.success,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (notes != null && notes.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Note: $notes',
+                                style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+
+                          // Action Buttons
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (isPending) ...[
+                                OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.error,
+                                    side: const BorderSide(color: AppColors.error),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () async {
+                                    await provider.rejectJoinRequest(userFlatId);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Account request for $name rejected.'),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: const Text('Reject', style: TextStyle(fontSize: 11)),
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.success,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () async {
+                                    await provider.approveJoinRequest(userFlatId);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Account for $name approved on Flat $flatNo.'),
+                                          backgroundColor: AppColors.success,
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                ),
+                              ] else ...[
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppColors.error,
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () => _confirmUnlinkAccount(context, provider, flatId, userFlatId, name, flatNo),
+                                  icon: const Icon(Icons.link_off, size: 14),
+                                  label: const Text('Unlink Account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmUnlinkAccount(
+    BuildContext context,
+    AppStateProvider provider,
+    String flatId,
+    String userFlatId,
+    String userName,
+    String flatNo,
+  ) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Unlink Account?'),
+        content: Text('Are you sure you want to unlink $userName from Flat $flatNo? They will no longer have access to this flat.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await provider.unlinkAccountFromFlat(flatId: flatId, userFlatId: userFlatId);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Account for $userName unlinked from Flat $flatNo.'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+            child: const Text('Unlink'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddAccountDialog(
+    BuildContext context,
+    AppStateProvider provider,
+    String flatNo,
+    String wing,
+  ) {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    String selectedRole = 'RESIDENT';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text('Add Account to Flat $flatNo ($wing)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Resident / Co-tenant Name *',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile Number *',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: selectedRole,
+                decoration: const InputDecoration(
+                  labelText: 'Role',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'RESIDENT', child: Text('Family Member / Resident')),
+                  DropdownMenuItem(value: 'TENANT', child: Text('Co-Tenant')),
+                  DropdownMenuItem(value: 'OWNER', child: Text('Co-Owner')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setDlgState(() => selectedRole = val);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
+                  return;
+                }
+                Navigator.pop(ctx);
+                await provider.manualRegisterFlat(
+                  flatNumber: flatNo,
+                  wing: wing,
+                  residentName: nameCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim(),
+                  residentType: selectedRole,
+                  registrationNo: 'REG-$flatNo-$wing-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+                  preApprove: true,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Account added & pre-approved for ${nameCtrl.text.trim()} on Flat $flatNo!'),
+                      backgroundColor: AppColors.success,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Add & Approve'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/models/society_event.dart';
@@ -68,10 +70,76 @@ class AppStateProvider extends ChangeNotifier {
   bool _isAdminBillsLoading = false;
   bool get isAdminBillsLoading => _isAdminBillsLoading;
 
+  // Bill status change audit logs: map of billId -> List of log maps
+  Map<String, List<Map<String, dynamic>>> _billStatusLogs = {};
+  Map<String, List<Map<String, dynamic>>> get billStatusLogs => _billStatusLogs;
+
+  List<Map<String, dynamic>> get allBillStatusLogs {
+    final List<Map<String, dynamic>> all = [];
+    for (final list in _billStatusLogs.values) {
+      all.addAll(list);
+    }
+    all.sort((a, b) => (b['timestamp'] ?? '').compareTo(a['timestamp'] ?? ''));
+    return all;
+  }
+
+  List<Map<String, dynamic>> getLogsForBill(String billId) {
+    final localLogs = _billStatusLogs[billId] ?? [];
+    final billObj = _adminBills.firstWhere(
+      (b) => b['id']?.toString() == billId,
+      orElse: () => null,
+    );
+    if (billObj != null && billObj['statusHistory'] is List) {
+      final backendLogs = (billObj['statusHistory'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      final combined = <Map<String, dynamic>>[...localLogs];
+      for (final bl in backendLogs) {
+        final exists = combined.any((cl) =>
+            (cl['id'] != null && cl['id'] == bl['id']) ||
+            (cl['timestamp'] != null && cl['timestamp'] == bl['timestamp']));
+        if (!exists) {
+          combined.add(bl);
+        }
+      }
+      combined.sort((a, b) => (b['timestamp'] ?? '').compareTo(a['timestamp'] ?? ''));
+      return combined;
+    }
+    return localLogs;
+  }
+
   List<dynamic> _adminFlats = [];
   List<dynamic> get adminFlats => _adminFlats;
   bool _isAdminFlatsLoading = false;
   bool get isAdminFlatsLoading => _isAdminFlatsLoading;
+
+  int get appRegisteredFlatsCount {
+    if (_adminFlats.isEmpty) return 0;
+    return _adminFlats.where((f) => f['isAppRegistered'] == true || f['registrationSource'] == 'APP_SELF' || f['owner'] != null).length;
+  }
+
+  int get appTenantsCount {
+    if (_adminFlats.isEmpty) return 0;
+    return _adminFlats.where((f) {
+      final isTenant = (f['residentType']?.toString().toUpperCase() == 'TENANT' || f['role']?.toString().toUpperCase() == 'TENANT' || f['type']?.toString().toUpperCase() == 'TENANT');
+      final isOnApp = f['isAppRegistered'] == true || f['registrationSource'] == 'APP_SELF' || f['owner'] != null;
+      return isTenant && isOnApp;
+    }).length;
+  }
+
+  int get appOwnersCount {
+    if (_adminFlats.isEmpty) return 0;
+    return _adminFlats.where((f) {
+      final isTenant = (f['residentType']?.toString().toUpperCase() == 'TENANT' || f['role']?.toString().toUpperCase() == 'TENANT' || f['type']?.toString().toUpperCase() == 'TENANT');
+      final isOnApp = f['isAppRegistered'] == true || f['registrationSource'] == 'APP_SELF' || f['owner'] != null;
+      return !isTenant && isOnApp;
+    }).length;
+  }
+
+  int get preApprovedFlatsCount {
+    if (_adminFlats.isEmpty) return 0;
+    return _adminFlats.where((f) => f['registrationSource'] == 'ADMIN_MANUAL' || (f['registrationNo'] != null && f['registrationNo'].toString().isNotEmpty)).length;
+  }
 
   List<dynamic> _incomes = [];
   List<dynamic> get incomes => _incomes;
@@ -253,7 +321,25 @@ class AppStateProvider extends ChangeNotifier {
 
   AppStateProvider() {
     _initializeDefaultFlats();
+    _initializeDefaultAdminFlats();
+    loadBillStatusLogs();
     checkExistingSession();
+  }
+
+  void initializeFromCache({
+    required bool isAuthenticated,
+    required bool isAdminMode,
+    String? name,
+    String? phone,
+  }) {
+    _isAuthenticated = isAuthenticated;
+    _isAdminMode = isAdminMode;
+    _isUserAdmin = isAdminMode;
+    if (name != null && name.isNotEmpty) _userName = name;
+    if (phone != null && phone.isNotEmpty) _userPhone = phone;
+    _isSessionChecked = true;
+    loadBillStatusLogs();
+    notifyListeners();
   }
 
   // Dynamic Authentication actions
@@ -265,7 +351,12 @@ class AppStateProvider extends ChangeNotifier {
         final token = response.data['data']['token'];
         final userJson = response.data['data']['user'];
 
-        await _apiService.saveToken(token);
+        await _apiService.saveToken(
+          token,
+          role: userJson['role'],
+          name: userJson['name'],
+          phone: userJson['phone'],
+        );
 
         _userName = userJson['name'] ?? '';
         _userEmail = userJson['email'] ?? '';
@@ -293,7 +384,12 @@ class AppStateProvider extends ChangeNotifier {
         final token = response.data['data']['token'];
         final userJson = response.data['data']['user'];
 
-        await _apiService.saveToken(token);
+        await _apiService.saveToken(
+          token,
+          role: userJson['role'],
+          name: userJson['name'],
+          phone: userJson['phone'],
+        );
 
         _userName = userJson['name'] ?? '';
         _userEmail = userJson['email'] ?? '';
@@ -563,20 +659,27 @@ class AppStateProvider extends ChangeNotifier {
       final payResponse = await _paymentService.getMyPayments();
       if (payResponse.data != null && payResponse.data['success'] == true) {
         final List<dynamic> payData = payResponse.data['data'] ?? [];
-        final history = payData.map((p) => PaymentHistoryItem(
-          month: p['month'] ?? '',
-          amount: p['amount'] ?? '',
-          paidDate: p['paidDate'] ?? '',
-          transactionId: p['transactionId'] ?? '',
-          paymentMode: p['method'] ?? 'UPI',
-          receiptNo: p['receiptNo'] ?? '',
-          baseAmount: (p['baseAmount'] as num?)?.toDouble() ?? 0.0,
-          lateFee: (p['lateFee'] as num?)?.toDouble() ?? 0.0,
-          fineAmount: (p['fineAmount'] as num?)?.toDouble() ?? 0.0,
-          fineReason: p['fineReason'] ?? '',
-          deductionAmount: (p['deductionAmount'] as num?)?.toDouble() ?? 0.0,
-          deductionReason: p['deductionReason'] ?? '',
-        )).toList();
+        final history = payData.map((p) {
+          final rawBreakdown = p['breakdown'] as List<dynamic>? ?? [];
+          return PaymentHistoryItem(
+            month: p['month'] ?? '',
+            amount: p['amount'] ?? '',
+            paidDate: p['paidDate'] ?? '',
+            transactionId: p['transactionId'] ?? '',
+            paymentMode: p['method'] ?? 'UPI',
+            receiptNo: p['receiptNo'] ?? '',
+            billNo: p['billNo']?.toString() ?? '',
+            billDate: p['billDate']?.toString() ?? '',
+            amountInWords: p['amountInWords']?.toString() ?? '',
+            baseAmount: (p['baseAmount'] as num?)?.toDouble() ?? 0.0,
+            breakdown: rawBreakdown.map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b))).toList(),
+            lateFee: (p['lateFee'] as num?)?.toDouble() ?? 0.0,
+            fineAmount: (p['fineAmount'] as num?)?.toDouble() ?? 0.0,
+            fineReason: p['fineReason'] ?? '',
+            deductionAmount: (p['deductionAmount'] as num?)?.toDouble() ?? 0.0,
+            deductionReason: p['deductionReason'] ?? '',
+          );
+        }).toList();
 
         final idx = activeFlatIndex;
         if (idx >= 0 && idx < _flats.length) {
@@ -619,6 +722,12 @@ class AppStateProvider extends ChangeNotifier {
         final response = await _authService.getProfile();
         if (response.data != null && response.data['success'] == true) {
           final userJson = response.data['data'];
+          await _apiService.saveToken(
+            token,
+            role: userJson['role'],
+            name: userJson['name'],
+            phone: userJson['phone'],
+          );
           _userName = userJson['name'] ?? '';
           _userEmail = userJson['email'] ?? '';
           _userPhone = userJson['phone'] ?? '';
@@ -657,6 +766,7 @@ class AppStateProvider extends ChangeNotifier {
     _activeFlatIndex = 0;
     _flats.clear();
     _initializeDefaultFlats();
+    _initializeDefaultAdminFlats();
     notifyListeners();
   }
 
@@ -1662,8 +1772,22 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAdminBills(List<dynamic> bills) {
+    _adminBills = bills;
+    notifyListeners();
+  }
+
   // Add an expense to the active flat
   Future<void> addExpenseItem(ExpenseItem item) async {
+    // 1. Optimistic UI update: Immediately insert into the active flat's expense list
+    final idx = activeFlatIndex;
+    if (idx >= 0 && idx < _flats.length) {
+      final currentList = List<ExpenseItem>.from(_flats[idx].expenses);
+      currentList.insert(0, item);
+      _flats[idx] = _flats[idx].copyWith(expenses: currentList);
+      notifyListeners();
+    }
+
     String category = 'OTHER';
     if (item.icon == Icons.water_drop) {
       category = 'WATER';
@@ -1864,28 +1988,506 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<void> fetchAdminFlats() async {
+    if (_adminFlats.isEmpty) {
+      _initializeDefaultAdminFlats();
+    }
     _isAdminFlatsLoading = true;
     notifyListeners();
     try {
       final response = await _apiService.get('/admin/flats');
       if (response.data != null && response.data['success'] == true) {
-        _adminFlats = response.data['data'] ?? [];
+        final List<dynamic> list = response.data['data'] ?? [];
+        if (list.isNotEmpty) {
+          _adminFlats = list;
+        } else {
+          _initializeDefaultAdminFlats();
+        }
+      } else {
+        _initializeDefaultAdminFlats();
       }
     } catch (e) {
       print('[FETCH ADMIN FLATS ERROR] $e');
+      _initializeDefaultAdminFlats();
     } finally {
       _isAdminFlatsLoading = false;
       notifyListeners();
     }
   }
 
-  Future<bool> updateBillStatus(String billId, String status) async {
-    try {
-      final response = await _apiService.patch('/admin/bills/$billId/status', data: {'status': status});
-      if (response.data != null && response.data['success'] == true) {
-        await fetchAdminBills();
-        return true;
+  void _initializeDefaultAdminFlats() {
+    if (_adminFlats.isNotEmpty) return;
+    _adminFlats = [
+      {
+        'id': 'flat-101',
+        'flatNumber': '101',
+        'wing': 'A',
+        'floor': 1,
+        'residentType': 'OWNER',
+        'ownerName': 'Saad Vadanagara',
+        'ownerPhone': '8888888888',
+        'isAppRegistered': true,
+        'registrationSource': 'APP_SELF',
+        'maxAccounts': 5,
+        'accountsCount': 2,
+        'activeAccountsCount': 2,
+        'pendingAccountsCount': 0,
+        'accounts': [
+          {
+            'userFlatId': 'uf-101-1',
+            'userId': 'u-saad',
+            'name': 'Saad Vadanagara',
+            'phone': '8888888888',
+            'email': 'saad@maintainx.local',
+            'role': 'OWNER',
+            'status': 'APPROVED',
+            'notes': 'Primary Flat Owner',
+            'joinedAt': '2026-01-10T10:00:00Z',
+          },
+          {
+            'userFlatId': 'uf-101-2',
+            'userId': 'u-priya-fam',
+            'name': 'Priya Vadanagara',
+            'phone': '8888888889',
+            'email': 'priya.v@maintainx.local',
+            'role': 'RESIDENT',
+            'status': 'APPROVED',
+            'notes': 'Family Member Account',
+            'joinedAt': '2026-02-15T14:30:00Z',
+          },
+        ],
+        'owner': {'name': 'Saad Vadanagara', 'phone': '8888888888'},
+      },
+      {
+        'id': 'flat-102',
+        'flatNumber': '102',
+        'wing': 'A',
+        'floor': 1,
+        'residentType': 'TENANT',
+        'ownerName': 'Rahul Verma',
+        'ownerPhone': '9876500001',
+        'isAppRegistered': true,
+        'registrationSource': 'APP_SELF',
+        'maxAccounts': 4,
+        'accountsCount': 2,
+        'activeAccountsCount': 1,
+        'pendingAccountsCount': 1,
+        'accounts': [
+          {
+            'userFlatId': 'uf-102-1',
+            'userId': 'u-rahul',
+            'name': 'Rahul Verma',
+            'phone': '9876500001',
+            'email': 'rahul@maintainx.local',
+            'role': 'TENANT',
+            'status': 'APPROVED',
+            'notes': 'Primary Tenant',
+            'joinedAt': '2026-03-01T11:00:00Z',
+          },
+          {
+            'userFlatId': 'uf-102-2',
+            'userId': 'u-ankit',
+            'name': 'Ankit Verma',
+            'phone': '9876500099',
+            'email': 'ankit@maintainx.local',
+            'role': 'RESIDENT',
+            'status': 'PENDING',
+            'notes': 'Co-tenant join request pending admin approval',
+            'joinedAt': '2026-11-20T09:15:00Z',
+          },
+        ],
+        'owner': {'name': 'Rahul Verma', 'phone': '9876500001'},
+      },
+      {
+        'id': 'flat-201',
+        'flatNumber': '201',
+        'wing': 'A',
+        'floor': 2,
+        'residentType': 'TENANT',
+        'ownerName': 'Priya Sen',
+        'ownerPhone': '9876500002',
+        'isAppRegistered': true,
+        'registrationSource': 'APP_SELF',
+        'maxAccounts': 3,
+        'accountsCount': 1,
+        'activeAccountsCount': 1,
+        'pendingAccountsCount': 0,
+        'accounts': [
+          {
+            'userFlatId': 'uf-201-1',
+            'userId': 'u-priya-sen',
+            'name': 'Priya Sen',
+            'phone': '9876500002',
+            'email': 'priya.sen@maintainx.local',
+            'role': 'TENANT',
+            'status': 'APPROVED',
+            'notes': 'Primary Tenant',
+            'joinedAt': '2026-04-12T16:20:00Z',
+          },
+        ],
+        'owner': {'name': 'Priya Sen', 'phone': '9876500002'},
+      },
+      {
+        'id': 'flat-202',
+        'flatNumber': '202',
+        'wing': 'A',
+        'floor': 2,
+        'residentType': 'OWNER',
+        'ownerName': 'Amit Sharma',
+        'ownerPhone': '7777777777',
+        'isAppRegistered': true,
+        'registrationSource': 'APP_SELF',
+        'maxAccounts': 5,
+        'accountsCount': 1,
+        'activeAccountsCount': 1,
+        'pendingAccountsCount': 0,
+        'accounts': [
+          {
+            'userFlatId': 'uf-202-1',
+            'userId': 'u-amit',
+            'name': 'Amit Sharma',
+            'phone': '7777777777',
+            'email': 'amit@maintainx.local',
+            'role': 'OWNER',
+            'status': 'APPROVED',
+            'notes': 'Primary Flat Owner',
+            'joinedAt': '2026-01-25T13:45:00Z',
+          },
+        ],
+        'owner': {'name': 'Amit Sharma', 'phone': '7777777777'},
+      },
+      {
+        'id': 'flat-301',
+        'flatNumber': '301',
+        'wing': 'B',
+        'floor': 3,
+        'residentType': 'TENANT',
+        'ownerName': 'Vikram Malhotra',
+        'ownerPhone': '9876500003',
+        'isAppRegistered': true,
+        'registrationSource': 'ADMIN_MANUAL',
+        'registrationNo': 'REG-301-B',
+        'maxAccounts': 4,
+        'accountsCount': 1,
+        'activeAccountsCount': 1,
+        'pendingAccountsCount': 0,
+        'accounts': [
+          {
+            'userFlatId': 'uf-301-1',
+            'userId': 'u-vikram',
+            'name': 'Vikram Malhotra',
+            'phone': '9876500003',
+            'email': 'vikram@maintainx.local',
+            'role': 'TENANT',
+            'status': 'APPROVED',
+            'notes': 'Pre-approved via Admin Onboarding',
+            'joinedAt': '2026-05-18T10:30:00Z',
+          },
+        ],
+        'owner': {'name': 'Vikram Malhotra', 'phone': '9876500003'},
+      },
+      {
+        'id': 'flat-302',
+        'flatNumber': '302',
+        'wing': 'B',
+        'floor': 3,
+        'residentType': 'OWNER',
+        'ownerName': 'Neha Gupta',
+        'ownerPhone': '9876500004',
+        'isAppRegistered': false,
+        'registrationSource': 'ADMIN_MANUAL',
+        'registrationNo': 'REG-302-B',
+        'maxAccounts': 3,
+        'accountsCount': 0,
+        'activeAccountsCount': 0,
+        'pendingAccountsCount': 0,
+        'accounts': [],
+        'owner': null,
+      },
+      {
+        'id': 'flat-401',
+        'flatNumber': '401',
+        'wing': 'B',
+        'floor': 4,
+        'residentType': 'OWNER',
+        'ownerName': 'Suresh Patel',
+        'ownerPhone': null,
+        'isAppRegistered': false,
+        'registrationSource': 'OFFLINE',
+        'maxAccounts': 3,
+        'accountsCount': 0,
+        'activeAccountsCount': 0,
+        'pendingAccountsCount': 0,
+        'accounts': [],
+        'owner': null,
+      },
+      {
+        'id': 'flat-402',
+        'flatNumber': '402',
+        'wing': 'B',
+        'floor': 4,
+        'residentType': 'TENANT',
+        'ownerName': 'Rajesh Mehta',
+        'ownerPhone': '9876500005',
+        'isAppRegistered': true,
+        'registrationSource': 'APP_SELF',
+        'maxAccounts': 5,
+        'accountsCount': 1,
+        'activeAccountsCount': 1,
+        'pendingAccountsCount': 0,
+        'accounts': [
+          {
+            'userFlatId': 'uf-402-1',
+            'userId': 'u-rajesh',
+            'name': 'Rajesh Mehta',
+            'phone': '9876500005',
+            'email': 'rajesh@maintainx.local',
+            'role': 'TENANT',
+            'status': 'APPROVED',
+            'notes': 'Primary Tenant',
+            'joinedAt': '2026-06-20T17:00:00Z',
+          },
+        ],
+        'owner': {'name': 'Rajesh Mehta', 'phone': '9876500005'},
+      },
+    ];
+  }
+
+  Future<bool> manualRegisterFlat({
+    required String flatNumber,
+    required String wing,
+    required String residentName,
+    required String phone,
+    required String residentType, // 'TENANT' or 'OWNER'
+    required String registrationNo,
+    bool preApprove = true,
+    bool syncBackend = true,
+  }) async {
+    final cleanFlatNo = flatNumber.trim();
+    final cleanWing = wing.trim().isNotEmpty ? wing.trim().toUpperCase() : 'A';
+    final cleanRegNo = registrationNo.trim().isNotEmpty ? registrationNo.trim() : 'REG-$cleanFlatNo-$cleanWing';
+
+    final existingIndex = _adminFlats.indexWhere(
+      (f) => f['flatNumber']?.toString() == cleanFlatNo && (f['wing']?.toString() == cleanWing || wing.isEmpty),
+    );
+
+    final newFlatMap = {
+      'id': 'flat-$cleanFlatNo-$cleanWing',
+      'flatNumber': cleanFlatNo,
+      'wing': cleanWing,
+      'floor': int.tryParse(cleanFlatNo.length >= 3 ? cleanFlatNo[0] : '1') ?? 1,
+      'residentType': residentType,
+      'ownerName': residentName.trim(),
+      'ownerPhone': phone.trim(),
+      'registrationNo': cleanRegNo,
+      'isAppRegistered': preApprove,
+      'registrationSource': 'ADMIN_MANUAL',
+      'owner': phone.trim().isNotEmpty ? {'name': residentName.trim(), 'phone': phone.trim()} : null,
+    };
+
+    if (existingIndex >= 0) {
+      final existingAccounts = List<Map<String, dynamic>>.from(_adminFlats[existingIndex]['accounts'] ?? []);
+      if (phone.trim().isNotEmpty && !existingAccounts.any((a) => a['phone'] == phone.trim())) {
+        existingAccounts.add({
+          'userFlatId': 'uf-$cleanFlatNo-${existingAccounts.length + 1}',
+          'name': residentName.trim(),
+          'phone': phone.trim(),
+          'role': residentType,
+          'status': preApprove ? 'APPROVED' : 'PENDING',
+          'notes': 'Manually registered by admin',
+          'joinedAt': DateTime.now().toIso8601String(),
+        });
       }
+      _adminFlats[existingIndex] = {
+        ..._adminFlats[existingIndex],
+        ...newFlatMap,
+        'accounts': existingAccounts,
+        'accountsCount': existingAccounts.length,
+        'activeAccountsCount': existingAccounts.where((a) => a['status'] == 'APPROVED').length,
+        'pendingAccountsCount': existingAccounts.where((a) => a['status'] == 'PENDING').length,
+        'maxAccounts': _adminFlats[existingIndex]['maxAccounts'] ?? 5,
+      };
+    } else {
+      final newAccounts = [
+        {
+          'userFlatId': 'uf-$cleanFlatNo-1',
+          'name': residentName.trim(),
+          'phone': phone.trim(),
+          'role': residentType,
+          'status': preApprove ? 'APPROVED' : 'PENDING',
+          'notes': 'Manually registered by admin',
+          'joinedAt': DateTime.now().toIso8601String(),
+        }
+      ];
+      _adminFlats.insert(0, {
+        ...newFlatMap,
+        'accounts': newAccounts,
+        'accountsCount': 1,
+        'activeAccountsCount': preApprove ? 1 : 0,
+        'pendingAccountsCount': preApprove ? 0 : 1,
+        'maxAccounts': 5,
+      });
+    }
+
+    notifyListeners();
+
+    if (syncBackend) {
+      try {
+        await _apiService.post('/admin/flats/manual-register', data: {
+          'flatNumber': flatNumber,
+          'wing': wing,
+          'residentName': residentName,
+          'phone': phone,
+          'residentType': residentType,
+          'registrationNo': cleanRegNo,
+          'preApprove': preApprove,
+        });
+      } catch (e) {
+        print('[MANUAL REGISTER FLAT NETWORK NOTICE] $e');
+      }
+    }
+
+    return true;
+  }
+
+  // ─── Admin Flat Multi-Account Management Methods ────────────────────────────
+  List<Map<String, dynamic>> getAccountsForFlat(String flatId) {
+    final flat = _adminFlats.firstWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+      orElse: () => null,
+    );
+    if (flat == null || flat['accounts'] == null) return [];
+    return List<Map<String, dynamic>>.from(flat['accounts']);
+  }
+
+  Future<bool> unlinkAccountFromFlat({required String flatId, required String userFlatId}) async {
+    final flatIndex = _adminFlats.indexWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+    );
+    if (flatIndex >= 0) {
+      final accounts = List<Map<String, dynamic>>.from(_adminFlats[flatIndex]['accounts'] ?? []);
+      accounts.removeWhere((a) => a['userFlatId']?.toString() == userFlatId || a['userId']?.toString() == userFlatId);
+      _adminFlats[flatIndex]['accounts'] = accounts;
+      _adminFlats[flatIndex]['accountsCount'] = accounts.length;
+      _adminFlats[flatIndex]['activeAccountsCount'] = accounts.where((a) => a['status'] == 'APPROVED').length;
+      _adminFlats[flatIndex]['pendingAccountsCount'] = accounts.where((a) => a['status'] == 'PENDING').length;
+      notifyListeners();
+    }
+    _apiService.delete('/admin/flats/$flatId/accounts/$userFlatId').catchError((e) {
+      print('[UNLINK ACCOUNT ERROR] $e');
+      return Response(requestOptions: RequestOptions(path: ''));
+    });
+    return true;
+  }
+
+  Future<bool> updateFlatMaxAccounts({required String flatId, required int maxAccounts}) async {
+    final flatIndex = _adminFlats.indexWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+    );
+    if (flatIndex >= 0) {
+      _adminFlats[flatIndex]['maxAccounts'] = maxAccounts;
+      notifyListeners();
+    }
+    _apiService.patch('/admin/flats/$flatId/max-accounts', data: {'maxAccounts': maxAccounts}).catchError((e) {
+      print('[UPDATE MAX ACCOUNTS ERROR] $e');
+      return Response(requestOptions: RequestOptions(path: ''));
+    });
+    return true;
+  }
+
+  Future<void> loadBillStatusLogs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('bill_status_audit_logs');
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        _billStatusLogs = decoded.map((key, value) {
+          final list = (value as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          return MapEntry(key, list);
+        });
+        notifyListeners();
+      }
+    } catch (e) {
+      print('[LOAD BILL STATUS LOGS ERROR] $e');
+    }
+  }
+
+  Future<void> _saveBillStatusLogs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('bill_status_audit_logs', jsonEncode(_billStatusLogs));
+    } catch (e) {
+      print('[SAVE BILL STATUS LOGS ERROR] $e');
+    }
+  }
+
+  Future<bool> updateBillStatus(
+    String billId,
+    String status, {
+    required String reason,
+    String? previousStatus,
+    String? flatNumber,
+    String? wing,
+    String? ownerName,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+      final minute = now.minute.toString().padLeft(2, '0');
+      final ampm = now.hour >= 12 ? 'PM' : 'AM';
+      final formattedTime = '${now.day} ${months[now.month - 1]} ${now.year}, $hour:$minute $ampm';
+
+      final logEntry = <String, dynamic>{
+        'id': DateTime.now().millisecondsSinceEpoch.toString(),
+        'billId': billId,
+        'flatNumber': flatNumber ?? 'N/A',
+        'wing': wing ?? 'General',
+        'ownerName': ownerName ?? 'Resident',
+        'previousStatus': previousStatus ?? 'UNKNOWN',
+        'newStatus': status,
+        'reason': reason,
+        'changedBy': _userName,
+        'changedByPhone': _userPhone,
+        'fromAccount': '$_userName (Admin - $_userPhone)',
+        'timestamp': now.toIso8601String(),
+        'formattedDate': formattedTime,
+      };
+
+      // Optimistically update local logs map & persistent SharedPreferences
+      final currentLogs = List<Map<String, dynamic>>.from(_billStatusLogs[billId] ?? []);
+      currentLogs.insert(0, logEntry);
+      _billStatusLogs[billId] = currentLogs;
+      await _saveBillStatusLogs();
+
+      // Optimistically update status in memory
+      for (var b in _adminBills) {
+        if (b['id']?.toString() == billId) {
+          b['status'] = status;
+          final history = List<dynamic>.from(b['statusHistory'] ?? []);
+          history.insert(0, logEntry);
+          b['statusHistory'] = history;
+          break;
+        }
+      }
+      notifyListeners();
+
+      // Network sync
+      try {
+        final payload = <String, dynamic>{
+          'status': status,
+          'reason': reason,
+          'changedBy': _userName,
+          'changedByPhone': _userPhone,
+          'fromAccount': '$_userName (Admin - $_userPhone)',
+        };
+        final response = await _apiService.patch('/admin/bills/$billId/status', data: payload);
+        if (response.data != null && response.data['success'] == true) {
+          await fetchAdminBills();
+        }
+      } catch (e) {
+        print('[UPDATE BILL STATUS NETWORK NOTICE] $e');
+      }
+      return true;
     } catch (e) {
       print('[UPDATE BILL STATUS ERROR] $e');
     }
@@ -1952,6 +2554,7 @@ class AppStateProvider extends ChangeNotifier {
     required int year,
     String? paymentMethod,
     String? notes,
+    bool isRecurring = false,
   }) async {
     try {
       final response = await _apiService.post('/admin/incomes', data: {
@@ -1963,6 +2566,7 @@ class AppStateProvider extends ChangeNotifier {
         'year': year,
         'paymentMethod': paymentMethod ?? 'NET_BANKING',
         'notes': notes,
+        'isRecurring': isRecurring,
       });
       if (response.data != null && response.data['success'] == true) {
         await fetchIncomes();

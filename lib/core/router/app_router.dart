@@ -43,10 +43,18 @@ final GlobalKey<NavigatorState> _shellNavigatorAdminExpensesKey = GlobalKey<Navi
 final GlobalKey<NavigatorState> _shellNavigatorAdminControlsKey = GlobalKey<NavigatorState>(debugLabel: 'adminControlsShell');
 
 class AppRouter {
-  static final GoRouter router = GoRouter(
-    navigatorKey: _rootNavigatorKey,
-    initialLocation: '/login',
-    routes: [
+  static GoRouter _router = _buildRouter('/login');
+  static GoRouter get router => _router;
+
+  static void initialize({String initialLocation = '/login'}) {
+    _router = _buildRouter(initialLocation);
+  }
+
+  static GoRouter _buildRouter(String initialLocation) {
+    return GoRouter(
+      navigatorKey: _rootNavigatorKey,
+      initialLocation: initialLocation,
+      routes: [
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
@@ -235,5 +243,6 @@ class AppRouter {
         ],
       ),
     ],
-  );
+    );
+  }
 }

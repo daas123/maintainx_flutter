@@ -139,9 +139,12 @@ class _BillingScreenState extends State<BillingScreen> {
                 children: [
                   Icon(Icons.history_rounded, color: AppColors.textPrimary, size: 20),
                   SizedBox(width: 8),
-                  Text(
-                    'Past Payments History',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  Expanded(
+                    child: Text(
+                      'Past Payments History',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -350,20 +353,24 @@ class _BillingScreenState extends State<BillingScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Outstanding Balance',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    activeFlat.dues,
-                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 32, fontWeight: FontWeight.bold),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Outstanding Balance',
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      activeFlat.dues,
+                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 32, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
@@ -412,82 +419,96 @@ class _BillingScreenState extends State<BillingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Icon(Icons.receipt_outlined, color: AppColors.primary, size: 16),
-                      SizedBox(width: 6),
+                      const Row(
+                        children: [
+                          Icon(Icons.receipt_long_rounded, color: AppColors.primary, size: 16),
+                          SizedBox(width: 6),
+                          Text(
+                            'Itemized Particulars (Statutory Bill)',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          ),
+                        ],
+                      ),
                       Text(
-                        'Itemized Bill Breakdown',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        activeFlat.outstandingDetails.first.month,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const Divider(height: 18),
                   ...activeFlat.outstandingDetails.map((detail) {
                     final double base = detail.baseAmount > 0
                         ? detail.baseAmount
                         : (double.tryParse(detail.amount.replaceAll('₹', '').replaceAll(',', '').trim()) ?? 0.0);
 
+                    // Statutory Particulars Breakdown
+                    List<BillBreakdownItem> items = List.from(detail.breakdown);
+                    if (items.isEmpty) {
+                      final double mCharge = (base * 0.60).roundToDouble();
+                      final double sFund = (base * 0.05).roundToDouble();
+                      final double rFund = (base * 0.15).roundToDouble();
+                      final double p2w = (base * 0.05).roundToDouble();
+                      final double p4w = base - (mCharge + sFund + rFund + p2w);
+
+                      items = [
+                        BillBreakdownItem(sr: 1, particulars: 'Maintenance Charges (Elec, Water, Cleaning)', amount: mCharge),
+                        BillBreakdownItem(sr: 2, particulars: 'Sinking Fund', amount: sFund),
+                        BillBreakdownItem(sr: 3, particulars: 'Repairs & Maintenance Fund', amount: rFund),
+                        BillBreakdownItem(sr: 4, particulars: 'Two Wheeler Parking Charges', amount: p2w),
+                        BillBreakdownItem(sr: 5, particulars: 'Four Wheeler Parking Charges', amount: p4w),
+                      ];
+                    }
+
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              detail.month,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                            ),
-                            Text(
-                              detail.amount,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary),
-                            ),
-                          ],
-                        ),
+                        // Particulars Items
+                        ...items.map((it) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2.5),
+                          child: Row(
+                            children: [
+                              Text('${it.sr}. ', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
+                              Expanded(
+                                child: Text(it.particulars, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                              ),
+                              Text('₹${it.amount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                            ],
+                          ),
+                        )),
                         const SizedBox(height: 4),
+                        const Divider(height: 10, thickness: 0.8),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('• Base Maintenance Fee', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                            Text('₹${base.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                            const Text('Subtotal Base Maintenance', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                            Text('₹${base.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
                           ],
                         ),
+
+                        // Adjustments
                         if (detail.lateFee > 0)
                           Padding(
-                            padding: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.only(top: 4),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('• Late Fee', style: TextStyle(fontSize: 11, color: AppColors.warning)),
+                                const Text('Add: Interest / Late Fee', style: TextStyle(fontSize: 11, color: AppColors.warning)),
                                 Text('+ ₹${detail.lateFee.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.warning)),
-                              ],
-                            ),
-                          ),
-                        if (detail.fineAmount > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '• Fine: ${detail.fineReason.isNotEmpty ? detail.fineReason : "Penalty"}',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.error),
-                                  ),
-                                ),
-                                Text('+ ₹${detail.fineAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error)),
                               ],
                             ),
                           ),
                         if (detail.deductionAmount > 0)
                           Padding(
-                            padding: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.only(top: 4),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Expanded(
                                   child: Text(
-                                    '• Deduction: ${detail.deductionReason.isNotEmpty ? detail.deductionReason : "Rebate"}',
+                                    'Less: Advance / Deduction${detail.deductionReason.isNotEmpty ? " (" + detail.deductionReason + ")" : ""}',
                                     style: const TextStyle(fontSize: 11, color: AppColors.success),
                                   ),
                                 ),
@@ -495,7 +516,62 @@ class _BillingScreenState extends State<BillingScreen> {
                               ],
                             ),
                           ),
-                        const SizedBox(height: 6),
+
+                        // Fine added at the end!
+                        if (detail.fineAmount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.error),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Fine / Penalty: ${detail.fineReason.isNotEmpty ? detail.fineReason : "Admin Impose"}',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error),
+                                  ),
+                                ),
+                                Text('+ ₹${detail.fineAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error)),
+                              ],
+                            ),
+                          ),
+
+                        const SizedBox(height: 10),
+                        // View Full Statutory Bill button
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              final p = PaymentHistoryItem(
+                                month: detail.month,
+                                amount: detail.amount,
+                                paidDate: detail.dueDate,
+                                transactionId: 'PENDING-${detail.id.length > 6 ? detail.id.substring(0, 6) : detail.id}',
+                                paymentMode: 'DUE',
+                                receiptNo: detail.billNo.isNotEmpty ? detail.billNo : '124\\23-24',
+                                billNo: detail.billNo,
+                                billDate: detail.billDate,
+                                amountInWords: detail.amountInWords,
+                                baseAmount: detail.baseAmount,
+                                breakdown: items,
+                                lateFee: detail.lateFee,
+                                fineAmount: detail.fineAmount,
+                                fineReason: detail.fineReason,
+                                deductionAmount: detail.deductionAmount,
+                                deductionReason: detail.deductionReason,
+                              );
+                              context.push('/bill-detail', extra: {'payment': p, 'flat': activeFlat});
+                            },
+                            icon: const Icon(Icons.visibility_outlined, size: 14),
+                            label: const Text('View Official Bill Format', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ),
                       ],
                     );
                   }),
@@ -518,15 +594,22 @@ class _BillingScreenState extends State<BillingScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.payment_rounded, size: 18),
                   SizedBox(width: 8),
-                  Text('Pay Outstanding Bills', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Flexible(
+                    child: Text(
+                      'Pay Outstanding Bills',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -581,9 +664,12 @@ class _BillingScreenState extends State<BillingScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text(
-                        'Paid ${payment.paidDate}',
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                      Flexible(
+                        child: Text(
+                          'Paid ${payment.paidDate}',
+                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Container(

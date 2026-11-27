@@ -11,13 +11,13 @@ class ApiService {
   }
 
   ApiService._internal() {
-    // 1. Resolve baseUrl depending on active target device
-    String baseUrl = 'https://maintainx-nodejs.onrender.com/api';
+    // 1. Resolve baseUrl depending on active target device (Render Cloud Backend)
+    String baseUrl = const String.fromEnvironment('API_URL', defaultValue: 'https://maintainx-nodejs.onrender.com/api');
 
     dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 25),
+      receiveTimeout: const Duration(seconds: 25),
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -44,10 +44,13 @@ class ApiService {
   }
 
   // Session Token Storage
-  Future<void> saveToken(String token) async {
+  Future<void> saveToken(String token, {String? role, String? name, String? phone}) async {
     _token = token;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_token', token);
+    if (role != null) await prefs.setString('user_role', role);
+    if (name != null) await prefs.setString('user_name', name);
+    if (phone != null) await prefs.setString('user_phone', phone);
   }
 
   Future<String?> getToken() async {
@@ -61,6 +64,9 @@ class ApiService {
     _token = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
+    await prefs.remove('user_role');
+    await prefs.remove('user_name');
+    await prefs.remove('user_phone');
   }
 
   // REST wrappers
