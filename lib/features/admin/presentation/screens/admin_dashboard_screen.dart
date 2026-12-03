@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/core/widgets/platform_image.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -79,8 +79,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 child: stateProvider.profileImagePath != null
                     ? ClipOval(
-                        child: Image.file(
-                          File(stateProvider.profileImagePath!),
+                        child: PlatformImage(
+                          path: stateProvider.profileImagePath!,
                           fit: BoxFit.cover,
                           width: 48,
                           height: 48,

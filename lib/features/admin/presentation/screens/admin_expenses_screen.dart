@@ -386,6 +386,260 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
     );
   }
 
+  void _showEditExpenseBottomSheet(dynamic item) {
+    String selectedCategory = item['category'] ?? 'OTHER';
+    if (!['CLEANING', 'ELECTRICITY', 'WATER', 'SECURITY', 'AMC', 'REPAIRS', 'OTHER'].contains(selectedCategory)) {
+      selectedCategory = 'OTHER';
+    }
+
+    final rawAmt = item['rawAmount']?.toString() ??
+        item['amount'].toString().replaceAll(RegExp(r'[^0-9.]'), '');
+    final TextEditingController amountController = TextEditingController(text: rawAmt);
+    final existingDesc = item['description']?.toString().isNotEmpty == true
+        ? item['description'].toString()
+        : (item['subtitle']?.toString() ?? '');
+    final TextEditingController descController = TextEditingController(text: existingDesc);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                top: 24,
+                left: 20,
+                right: 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.edit_note_rounded, color: AppColors.primary, size: 22),
+                            SizedBox(width: 8),
+                            Text(
+                              'Edit Expense',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    const SizedBox(height: 8),
+
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.successLight.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.check_circle_outline, color: AppColors.success, size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Current Month (Unbilled): You can adjust or delete this expense before maintenance bills are generated.',
+                              style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    const Text('Expense Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: selectedCategory,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'CLEANING', child: Text('Housekeeping / Cleaning')),
+                        DropdownMenuItem(value: 'ELECTRICITY', child: Text('Electricity Bill')),
+                        DropdownMenuItem(value: 'WATER', child: Text('Water Supply')),
+                        DropdownMenuItem(value: 'SECURITY', child: Text('Security Personnel')),
+                        DropdownMenuItem(value: 'AMC', child: Text('Elevator / AMC Maintenance')),
+                        DropdownMenuItem(value: 'REPAIRS', child: Text('Repairs & Plumbing')),
+                        DropdownMenuItem(value: 'OTHER', child: Text('Other Miscellaneous')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setSheetState(() => selectedCategory = val);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Amount (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: amountController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        hintText: 'Enter expense amount',
+                        prefixText: '₹ ',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: descController,
+                      decoration: InputDecoration(
+                        hintText: 'e.g., Common area lighting or lift repair',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    Row(
+                      children: [
+                        // Delete Button
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Delete Expense?'),
+                                content: const Text('Are you sure you want to delete this unbilled expense? This action cannot be undone.'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.pop(dCtx, true),
+                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+                                    child: const Text('Delete', style: TextStyle(color: Colors.white)),
+                                  ),
+                                ],
+                              ),
+                            );
+
+                            if (confirm == true) {
+                              Navigator.pop(context);
+                              setState(() => _isLoading = true);
+                              try {
+                                final res = await _api.delete('/admin/expenses/${item['id']}');
+                                if (res.data != null && res.data['success'] == true) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Expense deleted successfully!'), backgroundColor: AppColors.success),
+                                    );
+                                  }
+                                  await _loadExpenses(monthName: _selectedMonthStr);
+                                  if (mounted) {
+                                    await Provider.of<AppStateProvider>(context, listen: false).fetchExpenses();
+                                  }
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Failed to delete expense.'), backgroundColor: AppColors.error),
+                                  );
+                                }
+                              } finally {
+                                if (mounted) setState(() => _isLoading = false);
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.error),
+                          label: const Text('Delete', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.error),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+
+                        // Save Button
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () async {
+                              final amt = double.tryParse(amountController.text.trim());
+                              final desc = descController.text.trim();
+                              if (amt == null || amt <= 0) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Please enter a valid amount'), backgroundColor: AppColors.error),
+                                );
+                                return;
+                              }
+
+                              Navigator.pop(context);
+                              setState(() => _isLoading = true);
+
+                              try {
+                                final res = await _api.put('/admin/expenses/${item['id']}', data: {
+                                  'category': selectedCategory,
+                                  'amount': amt,
+                                  'description': desc,
+                                });
+
+                                if (res.data != null && res.data['success'] == true) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Expense updated successfully!'), backgroundColor: AppColors.success),
+                                    );
+                                  }
+                                  await _loadExpenses(monthName: _selectedMonthStr);
+                                  if (mounted) {
+                                    await Provider.of<AppStateProvider>(context, listen: false).fetchExpenses();
+                                  }
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Failed to update expense.'), backgroundColor: AppColors.error),
+                                  );
+                                }
+                              } finally {
+                                if (mounted) setState(() => _isLoading = false);
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showAddIncomeBottomSheet() {
     final state = Provider.of<AppStateProvider>(context, listen: false);
     final now = DateTime.now();
@@ -996,9 +1250,63 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                         ],
                                       ),
                                     ),
-                                    Text(
-                                      item['amount'] ?? '₹0',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          item['amount'] ?? '₹0',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        if (item['isEditable'] == true)
+                                          InkWell(
+                                            onTap: () => _showEditExpenseBottomSheet(item),
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primary.withValues(alpha: 0.1),
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.edit_outlined, size: 11, color: AppColors.primary),
+                                                  SizedBox(width: 3),
+                                                  Text(
+                                                    'Edit',
+                                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          Tooltip(
+                                            message: item['isBilled'] == true
+                                                ? 'Locked: Already billed in maintenance bills'
+                                                : 'Locked: Past period expense',
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.background,
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(Icons.lock_outline, size: 10, color: AppColors.textTertiary),
+                                                  const SizedBox(width: 3),
+                                                  Text(
+                                                    item['isBilled'] == true ? 'Billed' : 'Locked',
+                                                    style: const TextStyle(fontSize: 9.5, color: AppColors.textTertiary, fontWeight: FontWeight.bold),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ],
                                 ),
