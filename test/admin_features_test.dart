@@ -15,11 +15,21 @@ Widget createTestApp(Widget child, AppStateProvider provider) {
 
 void main() {
   group('Admin Billing & Statutory Features Tests', () {
-    testWidgets('AdminBillingScreen renders header, filters, and statutory split in bill dialog', (WidgetTester tester) async {
+    testWidgets('AdminBillingScreen renders simple senior-friendly bill dialog with registration month window and duplicate lock', (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final provider = AppStateProvider();
+      provider.setAdminBillingMeta({
+        'registrationMonth': 9,
+        'registrationYear': 2026,
+        'currentMonth': 12,
+        'currentYear': 2026,
+        'defaultMaintenanceAmount': 3000,
+        'generatedMonths': [
+          {'month': 9, 'year': 2026},
+        ],
+      });
 
       await tester.pumpWidget(
         ChangeNotifierProvider<AppStateProvider>.value(
@@ -31,28 +41,74 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify Screen Header
+      // Verify Screen Header & Summary Cards
       expect(find.text('Maintenance & Billing'), findsOneWidget);
-
-      // Verify Floating Action Button
+      expect(find.text('Pending Dues'), findsOneWidget);
+      expect(find.text('Collected'), findsOneWidget);
       expect(find.text('Generate Bills'), findsOneWidget);
-
-      // Verify Flat Maintenance Bills section
       expect(find.text('Flat Maintenance Bills'), findsOneWidget);
 
-      // Tap Generate Bills button to open statutory dialog
+      // Tap Generate Bills button to open simplified dialog
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
-      // Verify Generate Bills Dialog
-      expect(find.text('Statutory Particulars Breakout Preview:'), findsOneWidget);
-      expect(find.textContaining('1. Maintenance Charges (60%)'), findsOneWidget);
-      expect(find.textContaining('2. Sinking Fund (5%)'), findsOneWidget);
-      expect(find.textContaining('3. Repairs & Maintenance Fund (15%)'), findsOneWidget);
-      expect(find.textContaining('4. Two Wheeler Parking (5%)'), findsOneWidget);
-      expect(find.textContaining('5. Four Wheeler Parking (15%)'), findsOneWidget);
+      // Verify months only from September 2026 onwards (not August 2026)
+      expect(find.text('August 2026'), findsNothing);
+      expect(find.text('September 2026'), findsOneWidget);
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('Already Generated'), findsOneWidget);
+      expect(find.text('Ready'), findsWidgets);
+
+      // Expand optional breakdown preview
+      await tester.tap(find.text('View Standard Bill Split (Optional)'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Maintenance Charges (60%)'), findsOneWidget);
+      expect(find.textContaining('Sinking Fund (5%)'), findsOneWidget);
+      expect(find.textContaining('Repairs Fund (15%)'), findsOneWidget);
+      expect(find.textContaining('2-Wheeler Parking (5%)'), findsOneWidget);
+      expect(find.textContaining('4-Wheeler Parking (15%)'), findsOneWidget);
 
       // Close dialog
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('AdminBillingScreen disables Generate when all months since registration are already generated', (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminBillingMeta({
+        'registrationMonth': 12,
+        'registrationYear': 2026,
+        'currentMonth': 12,
+        'currentYear': 2026,
+        'defaultMaintenanceAmount': 3000,
+        'generatedMonths': [
+          {'month': 12, 'year': 2026},
+        ],
+      });
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppStateProvider>.value(
+          value: provider,
+          child: const MaterialApp(
+            home: AdminBillingScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Generate Bills'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('Already Generated'), findsOneWidget);
+      expect(find.text('All available months are already generated. Nothing pending.'), findsOneWidget);
+
+      final genBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Generate for All Flats'));
+      expect(genBtn.onPressed, isNull);
+
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
     });

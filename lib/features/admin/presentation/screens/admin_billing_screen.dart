@@ -15,6 +15,17 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _activeFilter = 'UNPAID'; // 'UNPAID' or 'ALL'
+  String _selectedMonthFilter = 'ALL'; // 'ALL' or 'YYYY-M'
+
+  static const List<String> _fullMonthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  static const List<String> _shortMonthNames = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
 
   @override
   void initState() {
@@ -31,217 +42,388 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     super.dispose();
   }
 
+  List<Map<String, dynamic>> _buildEligibleMonths(AppStateProvider state) {
+    final now = DateTime.now();
+    final meta = state.adminBillingMeta;
+
+    final int regMonth = (meta?['registrationMonth'] as int?) ?? now.month;
+    final int regYear = (meta?['registrationYear'] as int?) ?? now.year;
+    final int curMonth = (meta?['currentMonth'] as int?) ?? now.month;
+    final int curYear = (meta?['currentYear'] as int?) ?? now.year;
+
+    final Set<String> generatedKeys = {};
+    final dynamic metaGenerated = meta?['generatedMonths'];
+    if (metaGenerated is List) {
+      for (final item in metaGenerated) {
+        if (item is Map) {
+          final m = int.tryParse(item['month']?.toString() ?? '');
+          final y = int.tryParse(item['year']?.toString() ?? '');
+          if (m != null && y != null) {
+            generatedKeys.add('$y-$m');
+          }
+        }
+      }
+    }
+    for (final b in state.adminBills) {
+      final m = int.tryParse(b['month']?.toString() ?? '');
+      final y = int.tryParse(b['year']?.toString() ?? '');
+      if (m != null && y != null) {
+        generatedKeys.add('$y-$m');
+      }
+    }
+
+    final int minIdx = regYear * 12 + regMonth;
+    final int maxIdx = curYear * 12 + curMonth;
+    final int startIdx = minIdx <= maxIdx ? minIdx : maxIdx;
+
+    final List<Map<String, dynamic>> result = [];
+    for (int idx = maxIdx; idx >= startIdx; idx--) {
+      final int y = (idx - 1) ~/ 12;
+      final int m = ((idx - 1) % 12) + 1;
+      result.add({
+        'month': m,
+        'year': y,
+        'label': '${_fullMonthNames[m - 1]} $y',
+        'shortLabel': '${_shortMonthNames[m - 1]} $y',
+        'isGenerated': generatedKeys.contains('$y-$m'),
+      });
+    }
+    return result;
+  }
+
   void _showGenerateBillsDialog() {
     final state = Provider.of<AppStateProvider>(context, listen: false);
-    final now = DateTime.now();
-    int selectedMonth = now.month;
-    int selectedYear = now.year;
-    final TextEditingController amountController = TextEditingController(text: '3000');
+    final eligibleMonths = _buildEligibleMonths(state);
+    final ungenerated = eligibleMonths.where((m) => m['isGenerated'] != true).toList();
+
+    int? selectedMonth = ungenerated.isNotEmpty ? ungenerated.first['month'] as int : null;
+    int? selectedYear = ungenerated.isNotEmpty ? ungenerated.first['year'] as int : null;
+
+    final defaultAmt = state.adminBillingMeta?['defaultMaintenanceAmount'];
+    final initialFeeText = defaultAmt != null
+        ? (double.tryParse(defaultAmt.toString())?.toStringAsFixed(0) ?? '3000')
+        : '3000';
+    final TextEditingController amountController = TextEditingController(text: initialFeeText);
+
+    final String regLabel = eligibleMonths.isNotEmpty
+        ? eligibleMonths.last['label'] as String
+        : '${_fullMonthNames[DateTime.now().month - 1]} ${DateTime.now().year}';
 
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final double previewAmt = double.tryParse(amountController.text.trim()) ?? 0;
+
             return AlertDialog(
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               title: const Row(
                 children: [
-                  Icon(Icons.receipt_long, color: AppColors.primary),
+                  Icon(Icons.receipt_long, color: AppColors.primary, size: 26),
                   SizedBox(width: 10),
-                  Text('Generate Bills', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Expanded(
+                    child: Text(
+                      'Generate Bills',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                    ),
+                  ),
                 ],
               ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Decide base maintenance amount to generate 1 unified bill across all flats in the society.',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('Billing Month', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<int>(
-                      value: selectedMonth,
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      items: List.generate(12, (index) {
-                        final months = [
-                          'January', 'February', 'March', 'April', 'May', 'June',
-                          'July', 'August', 'September', 'October', 'November', 'December'
-                        ];
-                        return DropdownMenuItem(
-                          value: index + 1,
-                          child: Text(months[index]),
-                        );
-                      }),
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => selectedMonth = val);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Billing Year', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<int>(
-                      value: selectedYear,
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      items: [now.year - 1, now.year, now.year + 1].map((year) {
-                        return DropdownMenuItem(value: year, child: Text(year.toString()));
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => selectedYear = val);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Base Maintenance Fee per Flat (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: amountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        hintText: 'e.g. 3000',
-                        prefixText: '₹ ',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onChanged: (_) => setDialogState(() {}),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Statutory Particulars Breakout Preview:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AppColors.textPrimary)),
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('1. Maintenance Charges (60%)', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                              Text('₹${((double.tryParse(amountController.text.trim()) ?? 3000) * 0.60).round()}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                            ],
+              content: SizedBox(
+                width: 400,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                        ),
+                        child: Text(
+                          'Bills start from $regLabel (registration month). Each month can only be generated once.',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 13,
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
                           ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('2. Sinking Fund (5%)', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                              Text('₹${((double.tryParse(amountController.text.trim()) ?? 3000) * 0.05).round()}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('3. Repairs & Maintenance Fund (15%)', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                              Text('₹${((double.tryParse(amountController.text.trim()) ?? 3000) * 0.15).round()}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('4. Two Wheeler Parking (5%)', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                              Text('₹${((double.tryParse(amountController.text.trim()) ?? 3000) * 0.05).round()}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('5. Four Wheeler Parking (15%)', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                              Text('₹${((double.tryParse(amountController.text.trim()) ?? 3000) * 0.15).round()}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    final double? amt = double.tryParse(amountController.text.trim());
-                    if (amt == null || amt <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please enter a valid amount'), backgroundColor: AppColors.error),
-                      );
-                      return;
-                    }
-                    Navigator.pop(context);
+                      const SizedBox(height: 18),
+                      const Text(
+                        '1. Select Month',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 8),
+                      ...eligibleMonths.map((item) {
+                        final int m = item['month'] as int;
+                        final int y = item['year'] as int;
+                        final String label = item['label'] as String;
+                        final bool isGenerated = item['isGenerated'] == true;
+                        final bool isSelected = !isGenerated && selectedMonth == m && selectedYear == y;
 
-                    BuildContext? loaderCtx;
-                    showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      useRootNavigator: true,
-                      builder: (dCtx) {
-                        loaderCtx = dCtx;
-                        return const PopScope(
-                          canPop: false,
-                          child: Center(
-                            child: Card(
-                              color: Colors.white,
-                              elevation: 4,
-                              shape: CircleBorder(),
-                              child: Padding(
-                                padding: EdgeInsets.all(16.0),
-                                child: CircularProgressIndicator(color: AppColors.primary),
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: isGenerated
+                                ? null
+                                : () {
+                                    setDialogState(() {
+                                      selectedMonth = m;
+                                      selectedYear = y;
+                                    });
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: isGenerated
+                                    ? AppColors.background
+                                    : (isSelected ? AppColors.primaryLight.withValues(alpha: 0.55) : Colors.white),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isGenerated
+                                      ? AppColors.border
+                                      : (isSelected ? AppColors.primary : AppColors.border),
+                                  width: isSelected ? 1.8 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    isGenerated
+                                        ? Icons.check_circle
+                                        : (isSelected ? Icons.radio_button_checked : Icons.radio_button_off),
+                                    color: isGenerated
+                                        ? AppColors.success
+                                        : (isSelected ? AppColors.primary : AppColors.textTertiary),
+                                    size: 22,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: isGenerated ? AppColors.textSecondary : AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isGenerated ? AppColors.successLight : AppColors.primaryLight,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      isGenerated ? 'Already Generated' : 'Ready',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: isGenerated ? AppColors.success : AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         );
-                      },
-                    );
-
-                    bool success = false;
-                    try {
-                      success = await state.generateMonthlyMaintenanceBills(selectedMonth, selectedYear, amt);
-                    } catch (e) {
-                      debugPrint('[GENERATE BILLS ERROR] $e');
-                    } finally {
-                      if (loaderCtx != null && loaderCtx!.mounted) {
-                        Navigator.of(loaderCtx!).pop();
-                      } else if (context.mounted) {
-                        Navigator.of(context, rootNavigator: true).pop();
-                      }
-                    }
-
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(success ? 'Bills generated successfully for all flats!' : 'Failed to generate bills.'),
-                          backgroundColor: success ? AppColors.success : AppColors.error,
+                      }),
+                      if (ungenerated.isEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.successLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.verified_rounded, color: AppColors.success, size: 22),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'All available months are already generated. Nothing pending.',
+                                  style: TextStyle(
+                                    color: AppColors.success,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    }
-                  },
-                  child: const Text('Generate for All Flats'),
+                      ],
+                      const SizedBox(height: 16),
+                      const Text(
+                        '2. Monthly Fee per Flat (₹)',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: amountController,
+                        enabled: ungenerated.isNotEmpty,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        decoration: InputDecoration(
+                          hintText: 'e.g. 3000',
+                          prefixText: '₹ ',
+                          prefixStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onChanged: (_) => setDialogState(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      Theme(
+                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: const EdgeInsets.only(bottom: 8),
+                          title: const Text(
+                            'View Standard Bill Split (Optional)',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                          ),
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  _buildBreakdownLine('Maintenance Charges (60%)', (previewAmt * 0.60).round()),
+                                  _buildBreakdownLine('Repairs Fund (15%)', (previewAmt * 0.15).round()),
+                                  _buildBreakdownLine('4-Wheeler Parking (15%)', (previewAmt * 0.15).round()),
+                                  _buildBreakdownLine('Sinking Fund (5%)', (previewAmt * 0.05).round()),
+                                  _buildBreakdownLine('2-Wheeler Parking (5%)', (previewAmt * 0.05).round()),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: (selectedMonth == null || selectedYear == null)
+                      ? null
+                      : () async {
+                          final double? amt = double.tryParse(amountController.text.trim());
+                          if (amt == null || amt <= 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Please enter a valid monthly fee amount.'),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                            return;
+                          }
+                          final int m = selectedMonth!;
+                          final int y = selectedYear!;
+                          Navigator.pop(context);
+
+                          BuildContext? loaderCtx;
+                          showDialog(
+                            context: context,
+                            barrierDismissible: false,
+                            useRootNavigator: true,
+                            builder: (dCtx) {
+                              loaderCtx = dCtx;
+                              return const PopScope(
+                                canPop: false,
+                                child: Center(
+                                  child: Card(
+                                    color: Colors.white,
+                                    elevation: 4,
+                                    shape: CircleBorder(),
+                                    child: Padding(
+                                      padding: EdgeInsets.all(16.0),
+                                      child: CircularProgressIndicator(color: AppColors.primary),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+
+                          bool success = false;
+                          try {
+                            success = await state.generateMonthlyMaintenanceBills(m, y, amt);
+                          } catch (e) {
+                            debugPrint('[GENERATE BILLS ERROR] $e');
+                          } finally {
+                            if (loaderCtx != null && loaderCtx!.mounted) {
+                              Navigator.of(loaderCtx!).pop();
+                            } else if (context.mounted) {
+                              Navigator.of(context, rootNavigator: true).pop();
+                            }
+                          }
+
+                          if (mounted) {
+                            final msg = state.lastBillActionMessage.isNotEmpty
+                                ? state.lastBillActionMessage
+                                : (success
+                                    ? 'Bills generated for ${_fullMonthNames[m - 1]} $y!'
+                                    : 'Failed to generate bills.');
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                backgroundColor: success ? AppColors.success : AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text(
+                    'Generate for All Flats',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildBreakdownLine(String label, int amount) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          Text('₹$amount', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+        ],
+      ),
     );
   }
 
@@ -1419,9 +1601,48 @@ Society Management Committee''';
   @override
   Widget build(BuildContext context) {
     final stateProvider = context.watch<AppStateProvider>();
-    final bills = stateProvider.adminBills;
+    final allBills = stateProvider.adminBills;
 
-    // 1. Wing-wise stats processing
+    // Collect distinct months present in bills (newest first)
+    final Map<String, Map<String, int>> billMonthsMap = {};
+    for (final b in allBills) {
+      final int? m = int.tryParse(b['month']?.toString() ?? '');
+      final int? y = int.tryParse(b['year']?.toString() ?? '');
+      if (m != null && y != null && m >= 1 && m <= 12) {
+        billMonthsMap['$y-$m'] = {'month': m, 'year': y};
+      }
+    }
+    final monthEntries = billMonthsMap.entries.toList()
+      ..sort((a, b) => (b.value['year']! * 12 + b.value['month']!) - (a.value['year']! * 12 + a.value['month']!));
+
+    final String activeMonthKey =
+        (_selectedMonthFilter != 'ALL' && !billMonthsMap.containsKey(_selectedMonthFilter))
+            ? 'ALL'
+            : _selectedMonthFilter;
+
+    // 1. Apply month filter first
+    final List<dynamic> bills = activeMonthKey == 'ALL'
+        ? allBills
+        : allBills.where((b) => '${b['year']}-${b['month']}' == activeMonthKey).toList();
+
+    // Summary totals for the active month selection
+    double totalPendingAmt = 0.0;
+    double totalCollectedAmt = 0.0;
+    int paidCount = 0;
+    int unpaidCount = 0;
+    for (final b in bills) {
+      final double amt = double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0;
+      final String s = b['status']?.toString().toUpperCase() ?? 'PENDING';
+      if (s == 'PAID') {
+        paidCount++;
+        totalCollectedAmt += amt;
+      } else {
+        unpaidCount++;
+        totalPendingAmt += amt;
+      }
+    }
+
+    // 2. Wing-wise stats processing (show only when > 1 wing to keep UI crisp)
     final Map<String, List<dynamic>> billsByWing = {};
     for (var b in bills) {
       final String wing = b['flat']?['wing'] ?? 'General';
@@ -1429,63 +1650,65 @@ Society Management Committee''';
     }
 
     final List<Widget> wingCollectionWidgets = [];
-    billsByWing.forEach((wing, wingBills) {
-      final double billed = wingBills.fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
-      final double collected = wingBills
-          .where((b) => b['status'] == 'PAID')
-          .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
+    if (billsByWing.length > 1) {
+      billsByWing.forEach((wing, wingBills) {
+        final double billed = wingBills.fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
+        final double collected = wingBills
+            .where((b) => b['status'] == 'PAID')
+            .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
 
-      final double progress = billed > 0 ? collected / billed : 0.0;
+        final double progress = billed > 0 ? collected / billed : 0.0;
 
-      wingCollectionWidgets.add(
-        Container(
-          width: 160,
-          margin: const EdgeInsets.only(right: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Wing $wing',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                  ),
-                  Text(
-                    '${(progress * 100).toStringAsFixed(0)}%',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AppColors.success),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress.isFinite ? progress : 0.0,
-                  backgroundColor: AppColors.background,
-                  color: AppColors.primary,
-                  minHeight: 6,
+        wingCollectionWidgets.add(
+          Container(
+            width: 170,
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Wing $wing',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                    ),
+                    Text(
+                      '${(progress * 100).toStringAsFixed(0)}%',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.success),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '₹${collected.toStringAsFixed(0)} / ₹${billed.toStringAsFixed(0)}',
-                style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-              ),
-            ],
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress.isFinite ? progress : 0.0,
+                    backgroundColor: AppColors.background,
+                    color: AppColors.primary,
+                    minHeight: 7,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '₹${collected.toStringAsFixed(0)} / ₹${billed.toStringAsFixed(0)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-    });
+        );
+      });
+    }
 
-    // 2. Filter processing
+    // 3. Status filter processing
     final List<dynamic> filteredByStatus = bills.where((b) {
       if (_activeFilter == 'UNPAID') {
         final status = b['status']?.toString().toUpperCase();
@@ -1494,18 +1717,13 @@ Society Management Committee''';
       return true; // 'ALL'
     }).toList();
 
-    // 3. Search filter
+    // 4. Search filter
     final displayBills = filteredByStatus.where((b) {
       final flatNo = b['flat']?['flatNumber']?.toString().toLowerCase() ?? '';
       final ownerName = b['flat']?['owner']?['name']?.toString().toLowerCase() ?? '';
       final query = _searchQuery.toLowerCase();
       return flatNo.contains(query) || ownerName.contains(query);
     }).toList();
-
-    final unpaidCount = bills.where((b) {
-      final s = b['status']?.toString().toUpperCase();
-      return s == 'PENDING' || s == 'OVERDUE';
-    }).length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -1528,7 +1746,73 @@ Society Management Committee''';
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Section 1: Wing-wise Collection Analysis
+              // Section 1: Clear 2-Card Summary for Elderly Admins
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Pending Dues',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '₹${totalPendingAmt.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.error),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$unpaidCount ${unpaidCount == 1 ? 'Flat' : 'Flats'} Unpaid',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Collected',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '₹${totalCollectedAmt.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.success),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$paidCount ${paidCount == 1 ? 'Flat' : 'Flats'} Paid',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Optional Wing-wise breakdown when building has multiple wings
               if (wingCollectionWidgets.isNotEmpty) ...[
                 const Text(
                   'Wing-wise Collections',
@@ -1542,7 +1826,52 @@ Society Management Committee''';
                     children: wingCollectionWidgets,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
+              ],
+
+              // Month Filter Chips (only when bills span multiple months)
+              if (monthEntries.length > 1) ...[
+                SizedBox(
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: const Text('All Months', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          selected: activeMonthKey == 'ALL',
+                          onSelected: (_) => setState(() => _selectedMonthFilter = 'ALL'),
+                          selectedColor: AppColors.primaryLight,
+                          labelStyle: TextStyle(
+                            color: activeMonthKey == 'ALL' ? AppColors.primary : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      ...monthEntries.map((entry) {
+                        final int m = entry.value['month']!;
+                        final int y = entry.value['year']!;
+                        final bool isSelected = activeMonthKey == entry.key;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              '${_shortMonthNames[m - 1]} $y',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                            selected: isSelected,
+                            onSelected: (_) => setState(() => _selectedMonthFilter = entry.key),
+                            selectedColor: AppColors.primaryLight,
+                            labelStyle: TextStyle(
+                              color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
               ],
 
               // Section 2: Defaulters / All Bills Switcher & Search
@@ -1554,7 +1883,7 @@ Society Management Committee''';
                       'Flat Maintenance Bills',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1562,17 +1891,17 @@ Society Management Committee''';
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.border),
                     ),
-                    padding: const EdgeInsets.all(3),
+                    padding: const EdgeInsets.all(4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
                           onTap: () => setState(() => _activeFilter = 'UNPAID'),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: _activeFilter == 'UNPAID' ? AppColors.primary : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
@@ -1580,7 +1909,7 @@ Society Management Committee''';
                             child: Text(
                               'Unpaid ($unpaidCount)',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
                                 color: _activeFilter == 'UNPAID' ? Colors.white : AppColors.textSecondary,
                               ),
@@ -1590,7 +1919,7 @@ Society Management Committee''';
                         GestureDetector(
                           onTap: () => setState(() => _activeFilter = 'ALL'),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: _activeFilter == 'ALL' ? AppColors.primary : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
@@ -1598,7 +1927,7 @@ Society Management Committee''';
                             child: Text(
                               'All (${bills.length})',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
                                 color: _activeFilter == 'ALL' ? Colors.white : AppColors.textSecondary,
                               ),
@@ -1614,7 +1943,7 @@ Society Management Committee''';
 
               // Search Bar
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
@@ -1622,10 +1951,11 @@ Society Management Committee''';
                 ),
                 child: TextField(
                   controller: _searchController,
+                  style: const TextStyle(fontSize: 14.5),
                   decoration: const InputDecoration(
-                    hintText: 'Search by Flat No. or Owner...',
-                    hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 13),
-                    icon: Icon(Icons.search, color: AppColors.textSecondary, size: 20),
+                    hintText: 'Search by Flat No. or Owner Name...',
+                    hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 14),
+                    icon: Icon(Icons.search, color: AppColors.textSecondary, size: 22),
                     border: InputBorder.none,
                   ),
                   onChanged: (val) {
@@ -1860,8 +2190,9 @@ Society Management Committee''';
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
                                 children: [
                                   // View Statutory Bill preview
                                   Tooltip(
@@ -1870,17 +2201,23 @@ Society Management Committee''';
                                       onTap: () => _showStatutoryBillPreview(bill),
                                       borderRadius: BorderRadius.circular(8),
                                       child: Container(
-                                        padding: const EdgeInsets.all(7),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                         decoration: BoxDecoration(
                                           color: AppColors.background,
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: AppColors.border),
                                         ),
-                                        child: const Icon(Icons.visibility_outlined, color: AppColors.primary, size: 17),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.visibility_outlined, color: AppColors.primary, size: 16),
+                                            SizedBox(width: 4),
+                                            Text('View', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
 
                                   // WhatsApp Reminder (1-tap copy)
                                   Tooltip(
@@ -1889,17 +2226,23 @@ Society Management Committee''';
                                       onTap: () => _copyWhatsAppReminder(bill),
                                       borderRadius: BorderRadius.circular(8),
                                       child: Container(
-                                        padding: const EdgeInsets.all(7),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                         decoration: BoxDecoration(
                                           color: AppColors.successLight.withValues(alpha: 0.5),
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
                                         ),
-                                        child: const Icon(Icons.chat_outlined, color: AppColors.success, size: 17),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.chat_outlined, color: AppColors.success, size: 16),
+                                            SizedBox(width: 4),
+                                            Text('Remind', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.success)),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
 
                                   // Audit Logs (History)
                                   Tooltip(
@@ -1908,34 +2251,21 @@ Society Management Committee''';
                                       onTap: () => _showBillAuditLogsBottomSheet(bill),
                                       borderRadius: BorderRadius.circular(8),
                                       child: Container(
-                                        padding: const EdgeInsets.all(7),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                         decoration: BoxDecoration(
                                           color: AppColors.background,
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: AppColors.border),
                                         ),
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            const Icon(Icons.history_rounded, color: AppColors.primary, size: 17),
-                                            if (billLogs.isNotEmpty)
-                                              Positioned(
-                                                right: -4,
-                                                top: -4,
-                                                child: Container(
-                                                  padding: const EdgeInsets.all(2),
-                                                  decoration: const BoxDecoration(
-                                                    color: AppColors.error,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  constraints: const BoxConstraints(minWidth: 12, minHeight: 12),
-                                                  child: Text(
-                                                    '${billLogs.length}',
-                                                    style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
-                                                    textAlign: TextAlign.center,
-                                                  ),
-                                                ),
-                                              ),
+                                            const Icon(Icons.history_rounded, color: AppColors.primary, size: 16),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              billLogs.isNotEmpty ? 'Logs (${billLogs.length})' : 'Logs',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                            ),
                                           ],
                                         ),
                                       ),

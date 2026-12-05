@@ -38,21 +38,6 @@ class _NoticesScreenState extends State<NoticesScreen> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const Text('Notices & Events'),
-        actions: [
-          GestureDetector(
-            onTap: () => context.push('/create-notice'),
-            child: Container(
-              margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Icon(Icons.add, color: AppColors.textPrimary, size: 20),
-            ),
-          )
-        ],
       ),
       body: Column(
         children: [

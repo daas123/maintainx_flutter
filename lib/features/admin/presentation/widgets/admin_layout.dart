@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 
 class AdminLayout extends StatelessWidget {
@@ -19,6 +21,15 @@ class AdminLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    if (state.isUserAdmin && !state.isAdminMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && state.isUserAdmin && !state.isAdminMode) {
+          state.setAdminMode(true);
+        }
+      });
+    }
+
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: Container(

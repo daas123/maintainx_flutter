@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 
 class MainLayout extends StatelessWidget {
@@ -19,6 +21,16 @@ class MainLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Ensure Resident View never retains admin mode when navigated into via any route
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    if (state.isAdminMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && state.isAdminMode) {
+          state.setAdminMode(false);
+        }
+      });
+    }
+
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: Container(

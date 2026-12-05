@@ -65,6 +65,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
+                Provider.of<AppStateProvider>(context, listen: false).setAdminMode(false);
                 try {
                   context.go('/profile');
                 } catch (_) {}
@@ -103,6 +104,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
+                  Provider.of<AppStateProvider>(context, listen: false).setAdminMode(false);
                   try {
                     context.go('/profile');
                   } catch (_) {}

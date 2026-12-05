@@ -69,6 +69,10 @@ class AppStateProvider extends ChangeNotifier {
   List<dynamic> get adminBills => _adminBills;
   Map<String, dynamic>? _adminBillsSummary;
   Map<String, dynamic>? get adminBillsSummary => _adminBillsSummary;
+  Map<String, dynamic>? _adminBillingMeta;
+  Map<String, dynamic>? get adminBillingMeta => _adminBillingMeta;
+  String _lastBillActionMessage = '';
+  String get lastBillActionMessage => _lastBillActionMessage;
   bool _isAdminBillsLoading = false;
   bool get isAdminBillsLoading => _isAdminBillsLoading;
 
@@ -790,6 +794,8 @@ class AppStateProvider extends ChangeNotifier {
     _hasFetchedCommittee = false;
     _adminCommitteeFlats.clear();
     _adminCommitteeSummary = null;
+    _adminBillingMeta = null;
+    _lastBillActionMessage = '';
     _initializeDefaultFlats();
     _initializeDefaultAdminFlats();
     notifyListeners();
@@ -1818,6 +1824,11 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAdminBillingMeta(Map<String, dynamic>? meta) {
+    _adminBillingMeta = meta;
+    notifyListeners();
+  }
+
   // Add an expense to the active flat
   Future<void> addExpenseItem(ExpenseItem item) async {
     // 1. Optimistic UI update: Immediately insert into the active flat's expense list
@@ -1976,6 +1987,9 @@ class AppStateProvider extends ChangeNotifier {
       if (response.data != null && response.data['success'] == true) {
         _adminBills = response.data['data'] ?? [];
         _adminBillsSummary = response.data['summary'];
+        if (response.data['billingMeta'] is Map) {
+          _adminBillingMeta = Map<String, dynamic>.from(response.data['billingMeta'] as Map);
+        }
       }
     } catch (e) {
       print('[FETCH ADMIN BILLS ERROR] $e');
@@ -2012,6 +2026,7 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<bool> generateMonthlyMaintenanceBills(int month, int year, double amount) async {
+    _lastBillActionMessage = '';
     try {
       final response = await _billService.generateBills(
         month: month,
@@ -2019,10 +2034,18 @@ class AppStateProvider extends ChangeNotifier {
         overrideAmount: amount,
       );
       if (response.data != null && response.data['success'] == true) {
+        _lastBillActionMessage = response.data['message']?.toString() ?? 'Bills generated successfully!';
         await fetchAdminBills();
         return true;
       }
+      _lastBillActionMessage = response.data?['message']?.toString() ?? 'Failed to generate bills.';
     } catch (e) {
+      if (e is DioException) {
+        final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : null;
+        _lastBillActionMessage = msg ?? 'Failed to generate bills.';
+      } else {
+        _lastBillActionMessage = 'Failed to generate bills.';
+      }
       print('[GENERATE BILLS ERROR] $e');
     }
     return false;

@@ -284,16 +284,14 @@ void main() {
       await tester.tap(find.text('Generate Bills'));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Base Maintenance Fee per Flat (₹)'), findsOneWidget);
-      expect(find.textContaining('Statutory Particulars Breakout Preview:'), findsOneWidget);
-      expect(find.textContaining('1. Maintenance Charges (60%)'), findsOneWidget);
-      expect(find.textContaining('2. Sinking Fund (5%)'), findsOneWidget);
-      expect(find.textContaining('3. Repairs & Maintenance Fund (15%)'), findsOneWidget);
+      expect(find.text('1. Select Month'), findsOneWidget);
+      expect(find.text('2. Monthly Fee per Flat (₹)'), findsOneWidget);
+      expect(find.text('View Standard Bill Split (Optional)'), findsOneWidget);
 
       // Close dialog
       await tester.tap(find.text('Cancel'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Base Maintenance Fee per Flat (₹)'), findsNothing);
+      expect(find.text('2. Monthly Fee per Flat (₹)'), findsNothing);
 
       // 2. Filter tabs: Unpaid vs All
       final unpaidFilterFinder = find.textContaining('Unpaid');
