@@ -5,8 +5,11 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 
+import 'package:maintain_x/models/committee_member.dart';
+
 class AdminControlsScreen extends StatefulWidget {
-  const AdminControlsScreen({super.key});
+  final int initialTabIndex;
+  const AdminControlsScreen({super.key, this.initialTabIndex = 0});
 
   @override
   State<AdminControlsScreen> createState() => _AdminControlsScreenState();
@@ -14,15 +17,21 @@ class AdminControlsScreen extends StatefulWidget {
 
 class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  String _committeeSearchQuery = '';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 4),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = Provider.of<AppStateProvider>(context, listen: false);
       state.fetchPendingRequests();
       state.fetchAdminFlats();
+      state.fetchAdminCommitteeFlats();
       state.fetchNotices();
       state.fetchRules();
     });
@@ -39,6 +48,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     await Future.wait([
       state.fetchPendingRequests(),
       state.fetchAdminFlats(),
+      state.fetchAdminCommitteeFlats(),
       state.fetchNotices(),
       state.fetchRules(),
     ]);
@@ -99,7 +109,9 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
           unselectedLabelColor: AppColors.textTertiary,
           indicatorColor: AppColors.primary,
           indicatorWeight: 3,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          labelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+          unselectedLabelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 2),
           tabs: [
             Tab(
               child: Row(
@@ -108,13 +120,13 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                 children: [
                   const Flexible(child: Text('Approvals', overflow: TextOverflow.ellipsis)),
                   if (pendingCount > 0) ...[
-                    const SizedBox(width: 3),
+                    const SizedBox(width: 2),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                       decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
                       child: Text(
                         pendingCount.toString(),
-                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],
@@ -122,6 +134,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
               ),
             ),
             const Tab(text: 'Accounts'),
+            const Tab(text: 'Committee'),
             const Tab(text: 'Notices'),
             const Tab(text: 'Rules'),
           ],
@@ -132,6 +145,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
         children: [
           _buildApprovalsTab(context, stateProvider),
           _buildFlatAccountsTab(context, stateProvider),
+          _buildCommitteeTab(context, stateProvider),
           _buildNoticesTab(context, stateProvider),
           _buildRulesTab(context, stateProvider),
         ],
@@ -555,7 +569,511 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     );
   }
 
-  // ─── Tab 3: Notices Board ───────────────────────────────────────────────────
+  // ─── Tab 3: Core Committee & Admin Access Management ────────────────────────
+  Widget _buildCommitteeTab(BuildContext context, AppStateProvider provider) {
+    final flats = provider.adminCommitteeFlats;
+    final summary = provider.adminCommitteeSummary;
+
+    if (provider.isAdminCommitteeLoading && flats.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    }
+
+    final int coreCount = (summary?['coreCommitteeCount'] as int?) ??
+        flats.where((f) => (f['committeeRole'] ?? 'SOCIETY_MEMBER') != 'SOCIETY_MEMBER').length;
+    final int adminCount = (summary?['adminAccessCount'] as int?) ??
+        flats.where((f) => f['isBuildingAdmin'] == true).length;
+
+    final chairman = flats.cast<Map<String, dynamic>?>().firstWhere(
+          (f) => f?['committeeRole'] == 'CHAIRMAN',
+          orElse: () => null,
+        );
+    final secretary = flats.cast<Map<String, dynamic>?>().firstWhere(
+          (f) => f?['committeeRole'] == 'SECRETARY',
+          orElse: () => null,
+        );
+    final treasurer = flats.cast<Map<String, dynamic>?>().firstWhere(
+          (f) => f?['committeeRole'] == 'TREASURER',
+          orElse: () => null,
+        );
+
+    final filtered = flats.where((f) {
+      final q = _committeeSearchQuery.trim().toLowerCase();
+      if (q.isEmpty) return true;
+      final flatNum = (f['flatNumber'] ?? '').toString().toLowerCase();
+      final wing = (f['wing'] ?? '').toString().toLowerCase();
+      final name = (f['residentName'] ?? '').toString().toLowerCase();
+      final phone = (f['residentPhone'] ?? '').toString().toLowerCase();
+      final role = (f['committeeRole'] ?? '').toString().toLowerCase();
+      return flatNum.contains(q) || wing.contains(q) || name.contains(q) || phone.contains(q) || role.contains(q);
+    }).toList();
+
+    return RefreshIndicator(
+      onRefresh: _refreshData,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          // Leadership & Core Committee Overview Banner
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Society Leadership & Access',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$coreCount Core • $adminCount Admins',
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Chairman, Secretary, Treasurer & Building Admins can assign or update committee roles and grant or revoke Admin Console access.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.35),
+                ),
+                const SizedBox(height: 12),
+                _buildOfficeBearerRow('Chairman', chairman, const Color(0xFFD4AF37)),
+                const SizedBox(height: 6),
+                _buildOfficeBearerRow('Secretary', secretary, AppColors.primary),
+                const SizedBox(height: 6),
+                _buildOfficeBearerRow('Treasurer', treasurer, AppColors.success),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Search Box
+          TextField(
+            onChanged: (val) => setState(() => _committeeSearchQuery = val),
+            decoration: InputDecoration(
+              hintText: 'Search flat, member name, phone, or role...',
+              hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textTertiary),
+              prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.textTertiary),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          if (filtered.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(28),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Text(
+                'No flats match your search.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+            )
+          else
+            ...filtered.map((item) {
+              final flatId = item['flatId']?.toString() ?? '';
+              final flatNo = item['flatNumber']?.toString() ?? 'N/A';
+              final wing = item['wing']?.toString() ?? 'Main';
+              final roleCode = item['committeeRole']?.toString() ?? 'SOCIETY_MEMBER';
+              final bool isAdmin = item['isBuildingAdmin'] == true;
+              final residentName = item['residentName']?.toString() ?? 'Vacant Flat';
+              final residentPhone = item['residentPhone']?.toString() ?? '';
+              final roleLabel = CommitteeMember.formatRoleLabel(roleCode, isBuildingAdmin: isAdmin);
+              final bool isCore = roleCode != 'SOCIETY_MEMBER';
+
+              Color badgeColor = AppColors.textSecondary;
+              Color badgeBg = AppColors.background;
+              if (roleCode == 'CHAIRMAN') {
+                badgeColor = const Color(0xFFB45309);
+                badgeBg = const Color(0xFFFEF3C7);
+              } else if (roleCode == 'SECRETARY') {
+                badgeColor = AppColors.primary;
+                badgeBg = AppColors.primaryLight;
+              } else if (roleCode == 'TREASURER') {
+                badgeColor = AppColors.success;
+                badgeBg = AppColors.successLight;
+              } else if (roleCode == 'COMMITTEE_MEMBER') {
+                badgeColor = AppColors.info;
+                badgeBg = AppColors.infoLight;
+              }
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isAdmin
+                        ? const Color(0xFFF59E0B).withValues(alpha: 0.7)
+                        : (isCore ? AppColors.primary.withValues(alpha: 0.3) : AppColors.border),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Wing $wing • Flat $flatNo',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                residentPhone.isNotEmpty ? '$residentName • $residentPhone' : residentName,
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            roleLabel,
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: badgeColor),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _showRoleManagerSheet(context, provider, item),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 15),
+                            label: const Text('Update Role', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () async {
+                              final err = await provider.toggleFlatAdminAccess(flatId, isBuildingAdmin: !isAdmin);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    err ??
+                                        (!isAdmin
+                                            ? 'Admin access granted to Flat $flatNo'
+                                            : 'Admin access removed from Flat $flatNo'),
+                                  ),
+                                  backgroundColor: err != null ? AppColors.error : AppColors.success,
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              elevation: 0,
+                              backgroundColor: isAdmin ? const Color(0xFFF59E0B) : AppColors.background,
+                              foregroundColor: isAdmin ? Colors.white : AppColors.textPrimary,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: BorderSide(color: isAdmin ? const Color(0xFFD97706) : AppColors.border),
+                              ),
+                            ),
+                            icon: Icon(
+                              isAdmin ? Icons.shield_rounded : Icons.admin_panel_settings_outlined,
+                              size: 15,
+                            ),
+                            label: Text(
+                              isAdmin ? 'Admin ON' : 'Grant Admin',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfficeBearerRow(String title, Map<String, dynamic>? holder, Color accent) {
+    final name = holder?['residentName']?.toString();
+    final flatNo = holder?['flatNumber']?.toString();
+    final wing = holder?['wing']?.toString();
+    final isAdmin = holder?['isBuildingAdmin'] == true;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 72,
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              holder != null ? '$name ($wing-$flatNo)' : 'Unassigned',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: holder != null ? AppColors.textPrimary : AppColors.textTertiary,
+                fontWeight: holder != null ? FontWeight.w600 : FontWeight.normal,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (holder != null && isAdmin)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'ADMIN',
+                style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showRoleManagerSheet(BuildContext context, AppStateProvider provider, Map<String, dynamic> item) {
+    final flatId = item['flatId']?.toString() ?? '';
+    final flatNo = item['flatNumber']?.toString() ?? '';
+    final wing = item['wing']?.toString() ?? 'Main';
+    final residentName = item['residentName']?.toString() ?? 'Resident';
+    String selectedRole = item['committeeRole']?.toString() ?? 'SOCIETY_MEMBER';
+    bool grantAdmin = item['isBuildingAdmin'] == true;
+    bool replaceExisting = true;
+    bool saving = false;
+
+    const roleOptions = [
+      {'code': 'CHAIRMAN', 'label': 'Chairman (Key Office Bearer)'},
+      {'code': 'SECRETARY', 'label': 'Secretary (Key Office Bearer)'},
+      {'code': 'TREASURER', 'label': 'Treasurer (Key Office Bearer)'},
+      {'code': 'COMMITTEE_MEMBER', 'label': 'Core Committee Member'},
+      {'code': 'SOCIETY_MEMBER', 'label': 'Society Member (Remove from Committee)'},
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isKeyRole = ['CHAIRMAN', 'SECRETARY', 'TREASURER'].contains(selectedRole);
+
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+                top: 20,
+                left: 20,
+                right: 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Manage Role • Wing $wing-$flatNo',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      residentName,
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                    const Divider(height: 20),
+                    const Text(
+                      'Committee Designation',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 8),
+                    ...roleOptions.map((opt) {
+                      final code = opt['code']!;
+                      final selected = selectedRole == code;
+                      return InkWell(
+                        onTap: () {
+                          setSheetState(() {
+                            selectedRole = code;
+                            if (['CHAIRMAN', 'SECRETARY', 'TREASURER'].contains(code)) {
+                              grantAdmin = true;
+                            } else if (code == 'SOCIETY_MEMBER') {
+                              grantAdmin = false;
+                            }
+                          });
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: selected ? AppColors.primaryLight : AppColors.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected ? AppColors.primary : AppColors.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                                size: 18,
+                                color: selected ? AppColors.primary : AppColors.textTertiary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  opt['label']!,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Grant Building Admin Access',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: const Text(
+                        'Allows billing, approvals, expenses & role management in Admin Console',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      value: grantAdmin,
+                      activeThumbColor: AppColors.primary,
+                      onChanged: (val) => setSheetState(() => grantAdmin = val),
+                    ),
+                    if (isKeyRole)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Replace previous holder of this post',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Moves previous holder to Core Committee Member',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        value: replaceExisting,
+                        activeColor: AppColors.primary,
+                        onChanged: (val) => setSheetState(() => replaceExisting = val ?? true),
+                      ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                setSheetState(() => saving = true);
+                                final err = await provider.updateCommitteeRole(
+                                  flatId,
+                                  selectedRole,
+                                  isBuildingAdmin: grantAdmin,
+                                  replaceExisting: isKeyRole && replaceExisting,
+                                );
+                                if (!sheetCtx.mounted) return;
+                                Navigator.pop(sheetCtx);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      err ?? 'Updated Wing $wing-$flatNo role & access successfully!',
+                                    ),
+                                    backgroundColor: err != null ? AppColors.error : AppColors.success,
+                                  ),
+                                );
+                              },
+                        child: saving
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Save Role & Access'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ─── Tab 4: Notices Board ───────────────────────────────────────────────────
   Widget _buildNoticesTab(BuildContext context, AppStateProvider provider) {
     final notices = provider.notices;
 

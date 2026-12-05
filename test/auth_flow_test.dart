@@ -32,11 +32,30 @@ void main() {
 
       // Verify Mobile Phone Input field
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Get OTP'), findsOneWidget);
+      expect(find.text('Send OTP'), findsOneWidget);
 
-      // Verify Quick Demo Chips
-      expect(find.text('Resident (8888888888)'), findsOneWidget);
-      expect(find.text('Admin (9876543210)'), findsOneWidget);
+      // Tapping TextField focuses it and allows entering a phone number
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
+
+      await tester.enterText(find.byType(TextField), '9876501234');
+      await tester.pumpAndSettle();
+      expect(find.text('9876501234'), findsOneWidget);
+
+      // Tapping anywhere outside the TextField unfocuses it (hides keyboard)
+      await tester.tap(find.text('Welcome to MaintainX'));
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus == null ||
+            FocusManager.instance.primaryFocus is FocusScopeNode,
+        isTrue,
+      );
+
+      // Verify Quick Demo Chips are removed
+      expect(find.text('Quick Test Numbers:'), findsNothing);
+      expect(find.text('Resident (8888888888)'), findsNothing);
+      expect(find.text('Admin (9876543210)'), findsNothing);
 
       // Verify STRICT ABSENCE of email, password, forgot password, or social logins
       expect(find.text('Email'), findsNothing);
@@ -44,13 +63,6 @@ void main() {
       expect(find.text('Forgot Password?'), findsNothing);
       expect(find.text('OR'), findsNothing);
       expect(find.text('Google'), findsNothing);
-
-      // Tap the Resident demo chip
-      await tester.tap(find.text('Resident (8888888888)'));
-      await tester.pumpAndSettle();
-
-      // Verify text field autofilled
-      expect(find.text('8888888888'), findsOneWidget);
     });
 
     testWidgets('OtpScreen displays 4-digit code boxes and 0000 demo autofill chip', (WidgetTester tester) async {

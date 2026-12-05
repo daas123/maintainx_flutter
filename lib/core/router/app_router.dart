@@ -236,7 +236,11 @@ class AppRouter {
             routes: [
               GoRoute(
                 path: '/admin/controls',
-                builder: (context, state) => const AdminControlsScreen(),
+                builder: (context, state) {
+                  final tabStr = state.uri.queryParameters['tab'];
+                  final initialTab = int.tryParse(tabStr ?? '') ?? 0;
+                  return AdminControlsScreen(initialTabIndex: initialTab);
+                },
               ),
             ],
           ),

@@ -9,4 +9,6 @@ class ApiEndpoints {
   static const String notices = '/notices';
   static const String payments = '/payments';
   static const String paymentsMy = '/payments/my';
+  static const String committee = '/committee';
+  static const String adminCommittee = '/admin/committee';
 }

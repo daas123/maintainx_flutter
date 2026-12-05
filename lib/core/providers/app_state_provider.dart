@@ -15,6 +15,7 @@ import 'package:maintain_x/core/network/payment_service.dart';
 import 'package:maintain_x/core/network/rule_service.dart';
 import 'package:maintain_x/core/network/bill_service.dart';
 import 'package:maintain_x/core/network/help_service.dart';
+import 'package:maintain_x/core/network/committee_service.dart';
 
 class AppStateProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
@@ -26,6 +27,7 @@ class AppStateProvider extends ChangeNotifier {
   final RuleService _ruleService = RuleService();
   final BillService _billService = BillService();
   final HelpService _helpService = HelpService();
+  final CommitteeService _committeeService = CommitteeService();
 
   // Dynamic state management variables
   Map<String, dynamic>? _dashboardData;
@@ -113,6 +115,21 @@ class AppStateProvider extends ChangeNotifier {
   bool _isAdminFlatsLoading = false;
   bool get isAdminFlatsLoading => _isAdminFlatsLoading;
 
+  // Live Committee & Access Management state
+  List<CommitteeMember> _committeeMembers = [];
+  bool _hasFetchedCommittee = false;
+  bool _isCommitteeLoading = false;
+  bool get isCommitteeLoading => _isCommitteeLoading;
+  Map<String, dynamic>? _committeeSummary;
+  Map<String, dynamic>? get committeeSummary => _committeeSummary;
+
+  List<Map<String, dynamic>> _adminCommitteeFlats = [];
+  List<Map<String, dynamic>> get adminCommitteeFlats => _adminCommitteeFlats;
+  Map<String, dynamic>? _adminCommitteeSummary;
+  Map<String, dynamic>? get adminCommitteeSummary => _adminCommitteeSummary;
+  bool _isAdminCommitteeLoading = false;
+  bool get isAdminCommitteeLoading => _isAdminCommitteeLoading;
+
   int get appRegisteredFlatsCount {
     if (_adminFlats.isEmpty) return 0;
     return _adminFlats.where((f) => f['isAppRegistered'] == true || f['registrationSource'] == 'APP_SELF' || f['owner'] != null).length;
@@ -176,6 +193,9 @@ class AppStateProvider extends ChangeNotifier {
 
   // Core Committee Members helper getter
   List<CommitteeMember> get activeCommitteeMembers {
+    if (_hasFetchedCommittee) {
+      return _committeeMembers;
+    }
     final building = activeFlat.buildingName;
     if (building.contains('Residenta')) {
       return [
@@ -765,6 +785,11 @@ class AppStateProvider extends ChangeNotifier {
     _isAuthenticated = false;
     _activeFlatIndex = 0;
     _flats.clear();
+    _committeeMembers.clear();
+    _committeeSummary = null;
+    _hasFetchedCommittee = false;
+    _adminCommitteeFlats.clear();
+    _adminCommitteeSummary = null;
     _initializeDefaultFlats();
     _initializeDefaultAdminFlats();
     notifyListeners();
@@ -1456,12 +1481,28 @@ class AppStateProvider extends ChangeNotifier {
         try {
           final response = await _authService.switchFlat(flatId);
           if (response.data != null && response.data['success'] == true) {
+            final resData = response.data['data'];
+            if (resData is Map && resData['token'] != null) {
+              final userJson = resData['user'] as Map<String, dynamic>?;
+              await _apiService.saveToken(
+                resData['token'].toString(),
+                role: userJson?['role']?.toString(),
+                name: userJson?['name']?.toString(),
+                phone: userJson?['phone']?.toString(),
+              );
+              if (userJson != null) {
+                final isAdmin = userJson['role'] == 'ADMIN';
+                _isUserAdmin = isAdmin;
+                if (!isAdmin) _isAdminMode = false;
+              }
+            }
             // Re-fetch all dynamic data for the newly active flat
             fetchDashboard();
             fetchRules();
             fetchNotices();
             fetchExpenses();
             fetchBills();
+            fetchCommitteeMembers();
           }
         } catch (e) {
           print('[SWITCH FLAT ERROR] $e');
@@ -2589,5 +2630,113 @@ class AppStateProvider extends ChangeNotifier {
       print('[DELETE INCOME ERROR] $e');
     }
     return false;
+  }
+
+  // ─── Society Committee & Building Admin Access Management ───────────────────
+
+  Future<void> fetchCommitteeMembers() async {
+    if (!_isAuthenticated) return;
+    _isCommitteeLoading = true;
+    notifyListeners();
+
+    try {
+      final response = await _committeeService.getSocietyCommittee();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> rawList = response.data['data'] ?? [];
+        _committeeMembers = rawList
+            .map((e) => CommitteeMember.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        if (response.data['summary'] is Map) {
+          _committeeSummary = Map<String, dynamic>.from(response.data['summary'] as Map);
+        }
+        if (response.data['canManageCommittee'] is bool) {
+          final canManage = response.data['canManageCommittee'] as bool;
+          _isUserAdmin = canManage;
+          if (!canManage) _isAdminMode = false;
+        }
+        _hasFetchedCommittee = true;
+      }
+    } catch (e) {
+      debugPrint('[FETCH COMMITTEE ERROR] $e');
+    } finally {
+      _isCommitteeLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchAdminCommitteeFlats() async {
+    _isAdminCommitteeLoading = true;
+    notifyListeners();
+
+    try {
+      final response = await _committeeService.getAdminCommitteeFlats();
+      if (response.data != null && response.data['success'] == true) {
+        final List<dynamic> rawList = response.data['data'] ?? [];
+        _adminCommitteeFlats = rawList
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        if (response.data['summary'] is Map) {
+          _adminCommitteeSummary = Map<String, dynamic>.from(response.data['summary'] as Map);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FETCH ADMIN COMMITTEE ERROR] $e');
+    } finally {
+      _isAdminCommitteeLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> updateCommitteeRole(
+    String flatId,
+    String committeeRole, {
+    bool? isBuildingAdmin,
+    bool replaceExisting = false,
+  }) async {
+    try {
+      final response = await _committeeService.updateCommitteeRole(
+        flatId,
+        committeeRole: committeeRole,
+        isBuildingAdmin: isBuildingAdmin,
+        replaceExisting: replaceExisting,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminCommitteeFlats(),
+          fetchCommitteeMembers(),
+          fetchAdminFlats(),
+        ]);
+        return null;
+      }
+      return response.data?['message']?.toString() ?? 'Failed to update committee role.';
+    } catch (e) {
+      if (e is DioException && e.response?.data is Map) {
+        return e.response?.data['message']?.toString() ?? 'Failed to update committee role.';
+      }
+      return 'Failed to update committee role.';
+    }
+  }
+
+  Future<String?> toggleFlatAdminAccess(String flatId, {bool? isBuildingAdmin}) async {
+    try {
+      final response = await _committeeService.toggleFlatAdminAccess(
+        flatId,
+        isBuildingAdmin: isBuildingAdmin,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminCommitteeFlats(),
+          fetchCommitteeMembers(),
+          fetchAdminFlats(),
+        ]);
+        return null;
+      }
+      return response.data?['message']?.toString() ?? 'Failed to toggle admin access.';
+    } catch (e) {
+      if (e is DioException && e.response?.data is Map) {
+        return e.response?.data['message']?.toString() ?? 'Failed to toggle admin access.';
+      }
+      return 'Failed to toggle admin access.';
+    }
   }
 }
