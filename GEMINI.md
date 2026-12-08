@@ -1,6 +1,6 @@
 # MaintainX Flutter App (`maintain_x`) — Repo Memory
 
-> **Auto-Update Rule:** Whenever screens, navigation, state (`AppStateProvider`), network services, models, or tests change in this repo, update this `GEMINI.md` before finishing the task.
+> **Auto-Update & Cross-Machine Sync Rule:** Before starting work on any machine (Cloud Shell or Home), run `git pull origin main` and read `## 6. Cross-Machine Handoff` + `## 5. Changelog`. Whenever screens, navigation, state (`AppStateProvider`), network services, models, tests, or any code changes are pushed to `main`, update `## 5. Changelog` and `## 6. Cross-Machine Handoff` in this `GEMINI.md` in the same push so both Cloud Shell and your local machine at home stay 100% in sync.
 
 ## 1. Tech Stack & Configuration
 - **SDK / Packages:** Flutter (`sdk: ^3.9.2`), `provider`, `go_router`, `dio`, `shared_preferences`, `fl_chart`, `google_fonts`, `image_picker`.
@@ -41,3 +41,14 @@ flutter test test/admin_features_test.dart test/full_interactive_ui_audit_test.d
 ## 5. Changelog (Recent)
 - **2026-12-08:** Wrapped `SwitchListTile` / `ListTile` cards in dedicated `Material` widgets (`AdminExpensesScreen`, `SearchSocietyScreen`) to fix Flutter 3.50+ `ListTile` inside `DecoratedBox` assertions, and updated `test/full_interactive_ui_audit_test.dart` to scroll `SwitchListTile` and close button into view on phone viewport.
 - **2026-12-05:** Isolated Resident View from all admin creation/billing controls (`ExpensesScreen`, `BillingScreen`, `RulesScreen`, `NoticesScreen`, `MainLayout`, `AdminDashboardScreen` avatar tap); simplified `AdminBillingScreen` & `Generate Bills` dialog for elderly Secretary/Chairman with registration-month bounds and already-generated month locking; added `resident_view_isolation_test.dart`.
+
+## 6. Cross-Machine Handoff (Cloud Shell <-> Home Local Machine)
+- **Last Session:** `2026-12-08` from **Cloud Shell** (travel setup)
+- **Live iPhone / Web Preview:** `https://daas123.github.io/maintainx_flutter/` (auto-deployed via `.github/workflows/web-preview.yml` on push to `main`)
+- **Backend API:** `https://maintainx-nodejs.onrender.com/api`
+- **What Happened:**
+  - Fixed `ListTile`/`SwitchListTile` inside `DecoratedBox` assertions in `AdminExpensesScreen` and `SearchSocietyScreen` by wrapping them in `Material`, and fixed `full_interactive_ui_audit_test.dart` viewport scrolling.
+  - Verified `Flutter Web Preview Deploy` workflow (`48028940777`) passed `Analyze & Test` and deployed to GitHub Pages.
+- **Next / Open Items:**
+  - Ready for next UI or feature updates; batch Flutter edits before pushing to `main` (~2–3 min CI deploy time).
+  - Run a final native iOS/Android build check before app-store release.
