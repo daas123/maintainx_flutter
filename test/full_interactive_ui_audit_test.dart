@@ -327,11 +327,16 @@ void main() {
       // Tap toggle
       final switchTiles = find.byType(SwitchListTile);
       expect(switchTiles, findsOneWidget);
+      await tester.ensureVisible(switchTiles);
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(switchTiles);
       await tester.pump(const Duration(milliseconds: 200));
 
       // Close bottom sheet
-      await tester.tap(find.byIcon(Icons.close), warnIfMissed: false);
+      final closeBtn = find.byIcon(Icons.close);
+      await tester.ensureVisible(closeBtn);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(closeBtn);
       await tester.pumpAndSettle();
 
       // 2. Switch to Incomes tab

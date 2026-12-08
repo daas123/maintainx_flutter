@@ -39,4 +39,5 @@ flutter test test/admin_features_test.dart test/full_interactive_ui_audit_test.d
 - `test/full_interactive_ui_audit_test.dart`, `test/auth_flow_test.dart`, `test/recurring_events_ui_test.dart`, `test/models_test.dart`, `test/statutory_bill_screen_test.dart`.
 
 ## 5. Changelog (Recent)
+- **2026-12-08:** Wrapped `SwitchListTile` / `ListTile` cards in dedicated `Material` widgets (`AdminExpensesScreen`, `SearchSocietyScreen`) to fix Flutter 3.50+ `ListTile` inside `DecoratedBox` assertions, and updated `test/full_interactive_ui_audit_test.dart` to scroll `SwitchListTile` and close button into view on phone viewport.
 - **2026-12-05:** Isolated Resident View from all admin creation/billing controls (`ExpensesScreen`, `BillingScreen`, `RulesScreen`, `NoticesScreen`, `MainLayout`, `AdminDashboardScreen` avatar tap); simplified `AdminBillingScreen` & `Generate Bills` dialog for elderly Secretary/Chairman with registration-month bounds and already-generated month locking; added `resident_view_isolation_test.dart`.

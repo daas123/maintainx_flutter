@@ -279,37 +279,11 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isRecurring ? AppColors.primary.withValues(alpha: 0.08) : Colors.grey[50],
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isRecurring ? AppColors.primary : AppColors.border,
-                          width: isRecurring ? 1.5 : 1,
-                        ),
-                      ),
-                      child: SwitchListTile(
-                        value: isRecurring,
-                        onChanged: (val) => setSheetState(() => isRecurring = val),
-                        title: const Row(
-                          children: [
-                            Icon(Icons.repeat, size: 18, color: AppColors.primary),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Repeat Every Month',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                              ),
-                            ),
-                          ],
-                        ),
-                        subtitle: const Text(
-                          'Auto-renews monthly (e.g. Security, Lift AMC, Housekeeping)',
-                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                        ),
-                        activeColor: AppColors.primary,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      ),
+                    _buildRecurringToggleCard(
+                      value: isRecurring,
+                      onChanged: (val) => setSheetState(() => isRecurring = val),
+                      accentColor: AppColors.primary,
+                      subtitle: 'Auto-renews monthly (e.g. Security, Lift AMC, Housekeeping)',
                     ),
                     const SizedBox(height: 24),
                     SizedBox(
@@ -866,37 +840,11 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isRecurring ? Colors.green.withValues(alpha: 0.08) : Colors.grey[50],
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isRecurring ? Colors.green : AppColors.border,
-                          width: isRecurring ? 1.5 : 1,
-                        ),
-                      ),
-                      child: SwitchListTile(
-                        value: isRecurring,
-                        onChanged: (val) => setSheetState(() => isRecurring = val),
-                        title: const Row(
-                          children: [
-                            Icon(Icons.repeat, size: 18, color: Colors.green),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Repeat Every Month',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                              ),
-                            ),
-                          ],
-                        ),
-                        subtitle: const Text(
-                          'Auto-renews monthly (e.g. Commercial shop rent, Mobile tower lease)',
-                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                        ),
-                        activeColor: Colors.green,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      ),
+                    _buildRecurringToggleCard(
+                      value: isRecurring,
+                      onChanged: (val) => setSheetState(() => isRecurring = val),
+                      accentColor: Colors.green,
+                      subtitle: 'Auto-renews monthly (e.g. Commercial shop rent, Mobile tower lease)',
                     ),
                     const SizedBox(height: 24),
 
@@ -1943,6 +1891,49 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
             },
           ),
       ],
+    );
+  }
+
+  /// Renders the monthly recurring switch card with its own Material ancestor
+  /// so SwitchListTile ink splashes paint cleanly above the card background.
+  Widget _buildRecurringToggleCard({
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    required Color accentColor,
+    required String subtitle,
+  }) {
+    return Material(
+      color: value ? accentColor.withValues(alpha: 0.08) : Colors.grey[50],
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: value ? accentColor : AppColors.border,
+          width: value ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        value: value,
+        onChanged: onChanged,
+        title: Row(
+          children: [
+            Icon(Icons.repeat, size: 18, color: accentColor),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Repeat Every Month',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+        activeThumbColor: accentColor,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      ),
     );
   }
 }

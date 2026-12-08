@@ -154,36 +154,41 @@ class _SearchSocietyScreenState extends State<SearchSocietyScreen> {
                               ),
                             ],
                           ),
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                            leading: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryLight,
-                                shape: BoxShape.circle,
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                              leading: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.location_city, color: AppColors.primary, size: 22),
                               ),
-                              child: const Icon(Icons.location_city, color: AppColors.primary, size: 22),
-                            ),
-                            title: Text(
-                              s['name'] ?? '',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
-                            ),
-                            subtitle: Padding(
-                              padding: const EdgeInsets.only(top: 4.0),
-                              child: Text(
-                                '${s['address'] ?? ''}, ${s['city'] ?? ''} - ${s['pincode'] ?? ''}',
-                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.3),
+                              title: Text(
+                                s['name'] ?? '',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
                               ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4.0),
+                                child: Text(
+                                  '${s['address'] ?? ''}, ${s['city'] ?? ''} - ${s['pincode'] ?? ''}',
+                                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.3),
+                                ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+                              onTap: () {
+                                // Route to JoinFlatScreen passing selected society details
+                                context.push('/join-flat', extra: {
+                                  'societyId': s['id'] as int,
+                                  'buildingName': s['name'] as String,
+                                  'buildingCode': s['buildingCode'] as String,
+                                });
+                              },
                             ),
-                            trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
-                            onTap: () {
-                              // Route to JoinFlatScreen passing selected society details
-                              context.push('/join-flat', extra: {
-                                'societyId': s['id'] as int,
-                                'buildingName': s['name'] as String,
-                                'buildingCode': s['buildingCode'] as String,
-                              });
-                            },
                           ),
                         );
                       },
