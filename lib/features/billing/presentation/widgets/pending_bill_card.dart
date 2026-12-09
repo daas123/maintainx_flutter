@@ -267,14 +267,17 @@ class _PendingBillCardState extends State<PendingBillCard> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Monthly Maintenance Total',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
+                            const Expanded(
+                              child: Text(
+                                'Monthly Maintenance Total',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               BillingFormatters.formatRupees(base),
                               style: const TextStyle(
@@ -291,14 +294,17 @@ class _PendingBillCardState extends State<PendingBillCard> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Late Fee / Interest',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.warning,
+                                const Expanded(
+                                  child: Text(
+                                    'Late Fee / Interest',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.warning,
+                                    ),
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   '+ ${BillingFormatters.formatRupees(detail.lateFee)}',
                                   style: const TextStyle(
@@ -376,6 +382,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: SizedBox(
                         height: 46,
                         child: OutlinedButton.icon(
@@ -397,19 +404,24 @@ class _PendingBillCardState extends State<PendingBillCard> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(
-                      height: 46,
-                      child: ElevatedButton(
-                        onPressed: widget.onPayBill,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isOverdue ? AppColors.error : AppColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        child: Text(
-                          'Pay ${detail.amount}',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    Flexible(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 46,
+                        child: ElevatedButton(
+                          onPressed: widget.onPayBill,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isOverdue ? AppColors.error : AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: Text(
+                            'Pay ${detail.amount}',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ),

@@ -58,13 +58,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Switch to Pending only
-      await tester.tap(find.textContaining('Pending ('));
+      await tester.tap(find.text('Pending (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Previous Pending Bills'), findsOneWidget);
       expect(find.text('Old & Paid Bills'), findsNothing);
 
       // Switch to Old Bills only
-      await tester.tap(find.textContaining('Old Bills ('));
+      await tester.tap(find.text('Old Bills (3)'));
       await tester.pumpAndSettle();
       expect(find.text('Previous Pending Bills'), findsNothing);
       expect(find.text('Old & Paid Bills'), findsOneWidget);
