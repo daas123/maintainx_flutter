@@ -16,6 +16,7 @@ import 'package:maintain_x/core/network/rule_service.dart';
 import 'package:maintain_x/core/network/bill_service.dart';
 import 'package:maintain_x/core/network/help_service.dart';
 import 'package:maintain_x/core/network/committee_service.dart';
+import 'package:maintain_x/features/billing/utils/billing_formatters.dart';
 
 class AppStateProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
@@ -666,48 +667,195 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<void> fetchBills() async {
+    final active = activeFlat;
+    if (active.flatId == null || active.flatId!.isEmpty) {
+      // Offline / mock flat: keep pre-populated local bills & history intact
+      return;
+    }
+
     _isBillsLoading = true;
     notifyListeners();
     try {
-      final response = await _billService.getMyBills();
-      if (response.data != null && response.data['success'] == true) {
-        final List<dynamic> data = response.data['data'] ?? [];
-        _bills = data.map((b) => OutstandingDetail.fromJson(b)).toList();
-        
-        final idx = activeFlatIndex;
-        if (idx >= 0 && idx < _flats.length) {
-          _flats[idx] = _flats[idx].copyWith(outstandingDetails: _bills);
+      List<OutstandingDetail> unpaidBills = List<OutstandingDetail>.from(active.outstandingDetails);
+      final List<PaymentHistoryItem> paidFromBillsApi = [];
+      bool gotBillsResponse = false;
+
+      try {
+        final response = await _billService.getMyBills();
+        if (response.data != null && response.data['success'] == true) {
+          gotBillsResponse = true;
+          final List<dynamic> data = response.data['data'] ?? [];
+          final List<OutstandingDetail> nextUnpaid = [];
+
+          for (final item in data) {
+            if (item is! Map) continue;
+            final map = Map<String, dynamic>.from(item);
+            final statusUpper = (map['status'] ?? '').toString().toUpperCase();
+
+            if (statusUpper == 'PAID') {
+              final rawBreakdown = map['breakdown'] as List<dynamic>? ?? [];
+              final paymentObj = map['payment'] is Map
+                  ? Map<String, dynamic>.from(map['payment'] as Map)
+                  : null;
+              final int mNum = int.tryParse(map['month']?.toString() ?? '') ?? 0;
+              final int yNum = int.tryParse(map['year']?.toString() ?? '') ?? 0;
+              final monthLabel = (mNum >= 1 && mNum <= 12 && yNum > 0)
+                  ? BillingFormatters.formatMonthYear(mNum, yNum)
+                  : (map['month']?.toString() ?? '');
+              final double totalAmt = BillingFormatters.parseAmount(
+                map['amount'] ?? map['totalAmount'],
+              );
+              final String paidAtRaw = paymentObj?['paidAt']?.toString() ??
+                  map['updatedAt']?.toString() ??
+                  map['billDate']?.toString() ??
+                  '';
+              final String friendlyPaid = BillingFormatters.formatFriendlyDate(paidAtRaw);
+              final String txnId = paymentObj?['transactionId']?.toString() ?? '';
+              final String billId = map['id']?.toString() ?? '';
+
+              paidFromBillsApi.add(
+                PaymentHistoryItem(
+                  billId: billId,
+                  monthNumber: mNum,
+                  yearNumber: yNum,
+                  month: monthLabel,
+                  amount: BillingFormatters.formatRupees(totalAmt),
+                  paidDate: friendlyPaid.isNotEmpty ? 'Paid $friendlyPaid' : 'Marked Paid',
+                  dueDate: map['dueDate']?.toString().split('T').first ?? '',
+                  transactionId: txnId.isNotEmpty
+                      ? txnId
+                      : 'ADMIN-${billId.length > 6 ? billId.substring(0, 6).toUpperCase() : billId}',
+                  paymentMode: paymentObj?['method']?.toString() ?? 'ADMIN',
+                  receiptNo: txnId.isNotEmpty
+                      ? 'REC-PAY-${txnId.replaceAll('TXN-', '')}'
+                      : (map['billNo']?.toString().isNotEmpty == true
+                          ? 'REC-${map['billNo']}'
+                          : 'REC-${billId.length > 6 ? billId.substring(0, 6).toUpperCase() : billId}'),
+                  billNo: map['billNo']?.toString() ?? '',
+                  billDate: map['billDate']?.toString().split('T').first ?? '',
+                  amountInWords: map['amountInWords']?.toString() ?? '',
+                  baseAmount: BillingFormatters.parseAmount(map['baseAmount']),
+                  breakdown: rawBreakdown
+                      .whereType<Map>()
+                      .map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b)))
+                      .toList(),
+                  lateFee: BillingFormatters.parseAmount(map['lateFee']),
+                  fineAmount: BillingFormatters.parseAmount(map['fineAmount']),
+                  fineReason: map['fineReason']?.toString() ?? '',
+                  deductionAmount: BillingFormatters.parseAmount(map['deductionAmount']),
+                  deductionReason: map['deductionReason']?.toString() ?? '',
+                  status: 'PAID',
+                ),
+              );
+            } else {
+              nextUnpaid.add(OutstandingDetail.fromJson(map));
+            }
+          }
+
+          // Sort unpaid: overdue oldest first, then current
+          nextUnpaid.sort((a, b) {
+            final int aKey = a.yearNumber * 12 + a.monthNumber;
+            final int bKey = b.yearNumber * 12 + b.monthNumber;
+            if (aKey != 0 && bKey != 0 && aKey != bKey) {
+              return aKey.compareTo(bKey);
+            }
+            return a.dueDate.compareTo(b.dueDate);
+          });
+          unpaidBills = nextUnpaid;
+          _bills = nextUnpaid;
+        }
+      } catch (e) {
+        print('[FETCH MY BILLS ERROR] $e');
+      }
+
+      List<PaymentHistoryItem> mergedHistory = List<PaymentHistoryItem>.from(active.paymentHistory);
+      try {
+        final payResponse = await _paymentService.getMyPayments();
+        if (payResponse.data != null && payResponse.data['success'] == true) {
+          final List<dynamic> payData = payResponse.data['data'] ?? [];
+          final List<PaymentHistoryItem> fromPaymentsApi = payData.whereType<Map>().map((raw) {
+            final p = Map<String, dynamic>.from(raw);
+            final rawBreakdown = p['breakdown'] as List<dynamic>? ?? [];
+            final monthStr = p['month']?.toString() ?? '';
+            final (mNum, yNum) = BillingFormatters.extractMonthYear(
+              monthStr,
+              fallbackDate: p['billDate']?.toString() ?? p['paidDate']?.toString() ?? '',
+            );
+            return PaymentHistoryItem(
+              billId: p['billId']?.toString() ?? '',
+              monthNumber: mNum,
+              yearNumber: yNum,
+              month: monthStr,
+              amount: p['amount']?.toString() ?? '₹0',
+              paidDate: p['paidDate']?.toString() ?? '',
+              transactionId: p['transactionId']?.toString() ?? '',
+              paymentMode: p['method']?.toString() ?? 'UPI',
+              receiptNo: p['receiptNo']?.toString() ?? '',
+              billNo: p['billNo']?.toString() ?? '',
+              billDate: p['billDate']?.toString() ?? '',
+              amountInWords: p['amountInWords']?.toString() ?? '',
+              baseAmount: BillingFormatters.parseAmount(p['baseAmount']),
+              breakdown: rawBreakdown
+                  .whereType<Map>()
+                  .map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b)))
+                  .toList(),
+              lateFee: BillingFormatters.parseAmount(p['lateFee']),
+              fineAmount: BillingFormatters.parseAmount(p['fineAmount']),
+              fineReason: p['fineReason']?.toString() ?? '',
+              deductionAmount: BillingFormatters.parseAmount(p['deductionAmount']),
+              deductionReason: p['deductionReason']?.toString() ?? '',
+              status: 'PAID',
+            );
+          }).toList();
+
+          // Merge in any admin-marked-paid bills from /bills/my not already in /payments/my
+          final combined = <PaymentHistoryItem>[...fromPaymentsApi];
+          for (final billPaid in paidFromBillsApi) {
+            final alreadyPresent = combined.any((existing) =>
+                (existing.transactionId.isNotEmpty &&
+                    existing.transactionId == billPaid.transactionId) ||
+                (existing.month.toLowerCase() == billPaid.month.toLowerCase() &&
+                    existing.billNo == billPaid.billNo));
+            if (!alreadyPresent) {
+              combined.add(billPaid);
+            }
+          }
+
+          combined.sort((a, b) {
+            final int aKey = a.yearNumber * 12 + a.monthNumber;
+            final int bKey = b.yearNumber * 12 + b.monthNumber;
+            if (aKey != bKey) return bKey.compareTo(aKey);
+            return b.paidDate.compareTo(a.paidDate);
+          });
+          mergedHistory = combined;
+        } else if (paidFromBillsApi.isNotEmpty) {
+          mergedHistory = paidFromBillsApi;
+        }
+      } catch (e) {
+        print('[FETCH MY PAYMENTS ERROR] $e');
+        if (paidFromBillsApi.isNotEmpty) {
+          mergedHistory = paidFromBillsApi;
         }
       }
 
-      final payResponse = await _paymentService.getMyPayments();
-      if (payResponse.data != null && payResponse.data['success'] == true) {
-        final List<dynamic> payData = payResponse.data['data'] ?? [];
-        final history = payData.map((p) {
-          final rawBreakdown = p['breakdown'] as List<dynamic>? ?? [];
-          return PaymentHistoryItem(
-            month: p['month'] ?? '',
-            amount: p['amount'] ?? '',
-            paidDate: p['paidDate'] ?? '',
-            transactionId: p['transactionId'] ?? '',
-            paymentMode: p['method'] ?? 'UPI',
-            receiptNo: p['receiptNo'] ?? '',
-            billNo: p['billNo']?.toString() ?? '',
-            billDate: p['billDate']?.toString() ?? '',
-            amountInWords: p['amountInWords']?.toString() ?? '',
-            baseAmount: (p['baseAmount'] as num?)?.toDouble() ?? 0.0,
-            breakdown: rawBreakdown.map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b))).toList(),
-            lateFee: (p['lateFee'] as num?)?.toDouble() ?? 0.0,
-            fineAmount: (p['fineAmount'] as num?)?.toDouble() ?? 0.0,
-            fineReason: p['fineReason'] ?? '',
-            deductionAmount: (p['deductionAmount'] as num?)?.toDouble() ?? 0.0,
-            deductionReason: p['deductionReason'] ?? '',
+      final int realIdx = _flats.indexWhere((f) => f.flatId == active.flatId);
+      if (realIdx >= 0 && realIdx < _flats.length) {
+        if (gotBillsResponse) {
+          final summary = _computeFlatDuesSummary(unpaidBills);
+          _flats[realIdx] = _flats[realIdx].copyWith(
+            outstandingDetails: unpaidBills,
+            paymentHistory: mergedHistory,
+            dues: summary['dues'],
+            currentDues: summary['currentDues'],
+            arrears: summary['arrears'],
+            arrearsMonth: summary['arrearsMonth'],
+            dueDateText: summary['dueDateText'],
+            status: summary['status'],
           );
-        }).toList();
-
-        final idx = activeFlatIndex;
-        if (idx >= 0 && idx < _flats.length) {
-          _flats[idx] = _flats[idx].copyWith(paymentHistory: history);
+        } else {
+          _flats[realIdx] = _flats[realIdx].copyWith(
+            paymentHistory: mergedHistory,
+          );
         }
       }
     } catch (e) {
@@ -716,6 +864,75 @@ class AppStateProvider extends ChangeNotifier {
       _isBillsLoading = false;
       notifyListeners();
     }
+  }
+
+  Map<String, String> _computeFlatDuesSummary(List<OutstandingDetail> unpaidBills) {
+    if (unpaidBills.isEmpty) {
+      return {
+        'dues': '₹0',
+        'currentDues': '₹0',
+        'arrears': '₹0',
+        'arrearsMonth': '',
+        'dueDateText': 'No Outstanding Dues',
+        'status': 'Paid',
+      };
+    }
+
+    double total = 0;
+    double currentSum = 0;
+    double arrearsSum = 0;
+    final List<OutstandingDetail> overdueList = [];
+
+    for (final b in unpaidBills) {
+      final amt = b.numericAmount;
+      total += amt;
+      if (b.isOverdue) {
+        arrearsSum += amt;
+        overdueList.add(b);
+      } else {
+        currentSum += amt;
+      }
+    }
+
+    String arrearsMonth = '';
+    if (overdueList.isNotEmpty) {
+      final labels = overdueList.map((b) {
+        if (b.monthNumber > 0 && b.yearNumber > 0) {
+          return BillingFormatters.formatShortMonthYear(b.monthNumber, b.yearNumber);
+        }
+        return b.month;
+      }).toList();
+      arrearsMonth = labels.length > 1 ? '${labels.first} - ${labels.last}' : labels.first;
+    }
+
+    String dueDateText = 'Payment Pending';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final sortedDates = unpaidBills
+        .map((b) => BillingFormatters.tryParseDate(b.dueDate))
+        .whereType<DateTime>()
+        .toList()
+      ..sort();
+    if (sortedDates.isNotEmpty) {
+      final earliest = DateTime(sortedDates.first.year, sortedDates.first.month, sortedDates.first.day);
+      final diffDays = earliest.difference(today).inDays;
+      if (diffDays < 0) {
+        dueDateText = 'Overdue by ${diffDays.abs()} days';
+      } else if (diffDays == 0) {
+        dueDateText = 'Due Today';
+      } else {
+        dueDateText = 'Due in $diffDays days';
+      }
+    }
+
+    return {
+      'dues': BillingFormatters.formatRupees(total),
+      'currentDues': BillingFormatters.formatRupees(currentSum),
+      'arrears': BillingFormatters.formatRupees(arrearsSum),
+      'arrearsMonth': arrearsMonth,
+      'dueDateText': dueDateText,
+      'status': 'Unpaid',
+    };
   }
 
   Future<bool> castVote(String pollId, int optionIndex) async {
@@ -1012,6 +1229,34 @@ class AppStateProvider extends ChangeNotifier {
         currentDues: '₹1,500',
         arrears: '₹1,000',
         arrearsMonth: 'Sep 2023',
+        outstandingDetails: [
+          OutstandingDetail(
+            id: 'mock-res-sep-2023',
+            month: 'September 2023',
+            amount: '₹1,000',
+            dueDate: '2023-09-25',
+            status: 'Overdue',
+            billNo: '101\\23-24',
+            billDate: '2023-09-01',
+            baseAmount: 1000.0,
+            monthNumber: 9,
+            yearNumber: 2023,
+            rawStatus: 'OVERDUE',
+          ),
+          OutstandingDetail(
+            id: 'mock-res-oct-2023',
+            month: 'October 2023',
+            amount: '₹1,500',
+            dueDate: '2023-10-25',
+            status: 'Current',
+            billNo: '102\\23-24',
+            billDate: '2023-10-01',
+            baseAmount: 1500.0,
+            monthNumber: 10,
+            yearNumber: 2023,
+            rawStatus: 'PENDING',
+          ),
+        ],
         expenses: [
           ExpenseItem(
             icon: Icons.bolt,
@@ -1139,28 +1384,43 @@ class AppStateProvider extends ChangeNotifier {
         ],
         paymentHistory: [
           PaymentHistoryItem(
-            month: 'September 2023',
-            amount: '₹1,500',
-            paidDate: 'Sep 04, 2023',
-            transactionId: 'TXN98103829',
-            paymentMode: 'UPI',
-            receiptNo: 'REC-RES-23-09',
-          ),
-          PaymentHistoryItem(
             month: 'August 2023',
             amount: '₹1,500',
-            paidDate: 'Aug 05, 2023',
+            paidDate: 'Paid Aug 05, 2023',
             transactionId: 'TXN97204928',
             paymentMode: 'Net Banking',
             receiptNo: 'REC-RES-23-08',
+            billNo: '099\\23-24',
+            billDate: '2023-08-01',
+            baseAmount: 1500.0,
+            monthNumber: 8,
+            yearNumber: 2023,
           ),
           PaymentHistoryItem(
             month: 'July 2023',
             amount: '₹1,500',
-            paidDate: 'Jul 03, 2023',
+            paidDate: 'Paid Jul 03, 2023',
             transactionId: 'TXN95901928',
             paymentMode: 'UPI',
             receiptNo: 'REC-RES-23-07',
+            billNo: '098\\23-24',
+            billDate: '2023-07-01',
+            baseAmount: 1500.0,
+            monthNumber: 7,
+            yearNumber: 2023,
+          ),
+          PaymentHistoryItem(
+            month: 'June 2023',
+            amount: '₹1,500',
+            paidDate: 'Paid Jun 04, 2023',
+            transactionId: 'TXN94103829',
+            paymentMode: 'UPI',
+            receiptNo: 'REC-RES-23-06',
+            billNo: '097\\23-24',
+            billDate: '2023-06-01',
+            baseAmount: 1500.0,
+            monthNumber: 6,
+            yearNumber: 2023,
           ),
         ],
         tickets: [
@@ -1203,6 +1463,73 @@ class AppStateProvider extends ChangeNotifier {
         currentDues: '₹1,800',
         arrears: '₹5,600',
         arrearsMonth: 'May - Aug 2023',
+        outstandingDetails: [
+          OutstandingDetail(
+            id: 'mock-gv-may-2023',
+            month: 'May 2023',
+            amount: '₹1,400',
+            dueDate: '2023-05-25',
+            status: 'Overdue',
+            billNo: '201\\23-24',
+            billDate: '2023-05-01',
+            baseAmount: 1400.0,
+            monthNumber: 5,
+            yearNumber: 2023,
+            rawStatus: 'OVERDUE',
+          ),
+          OutstandingDetail(
+            id: 'mock-gv-jun-2023',
+            month: 'June 2023',
+            amount: '₹1,400',
+            dueDate: '2023-06-25',
+            status: 'Overdue',
+            billNo: '202\\23-24',
+            billDate: '2023-06-01',
+            baseAmount: 1400.0,
+            monthNumber: 6,
+            yearNumber: 2023,
+            rawStatus: 'OVERDUE',
+          ),
+          OutstandingDetail(
+            id: 'mock-gv-jul-2023',
+            month: 'July 2023',
+            amount: '₹1,400',
+            dueDate: '2023-07-25',
+            status: 'Overdue',
+            billNo: '203\\23-24',
+            billDate: '2023-07-01',
+            baseAmount: 1400.0,
+            monthNumber: 7,
+            yearNumber: 2023,
+            rawStatus: 'OVERDUE',
+          ),
+          OutstandingDetail(
+            id: 'mock-gv-aug-2023',
+            month: 'August 2023',
+            amount: '₹1,400',
+            dueDate: '2023-08-25',
+            status: 'Overdue',
+            billNo: '204\\23-24',
+            billDate: '2023-08-01',
+            baseAmount: 1400.0,
+            monthNumber: 8,
+            yearNumber: 2023,
+            rawStatus: 'OVERDUE',
+          ),
+          OutstandingDetail(
+            id: 'mock-gv-oct-2023',
+            month: 'October 2023',
+            amount: '₹1,800',
+            dueDate: '2023-10-25',
+            status: 'Current',
+            billNo: '206\\23-24',
+            billDate: '2023-10-01',
+            baseAmount: 1800.0,
+            monthNumber: 10,
+            yearNumber: 2023,
+            rawStatus: 'PENDING',
+          ),
+        ],
         expenses: [
           ExpenseItem(
             icon: Icons.security,
@@ -1657,44 +1984,100 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Process payment of dues (current, arrears, or total)
-  Future<void> payActiveFlatDues(String amountPaid, String type) async {
+  // Process payment of dues (single bill, current, arrears, or total)
+  Future<bool> payActiveFlatDues(
+    String amountPaid,
+    String type, {
+    String? billId,
+    String method = 'UPI',
+  }) async {
     final active = activeFlat;
     final details = active.outstandingDetails;
-    if (details.isEmpty) return;
+    if (details.isEmpty) return false;
 
     final List<OutstandingDetail> billsToPay = [];
-    if (type == 'all') {
+    if (billId != null && billId.isNotEmpty) {
+      final matched = details.where((d) => d.id == billId).toList();
+      billsToPay.addAll(matched);
+    } else if (type == 'all') {
       billsToPay.addAll(details);
     } else if (type == 'current') {
-      final current = details.where((d) => d.status.toLowerCase() == 'current' || d.status.toLowerCase() == 'pending').toList();
-      billsToPay.addAll(current);
+      billsToPay.addAll(details.where((d) => !d.isOverdue));
     } else if (type == 'arrears' || type == 'all_arrears') {
-      final overdue = details.where((d) => d.status.toLowerCase() == 'overdue').toList();
-      billsToPay.addAll(overdue);
+      billsToPay.addAll(details.where((d) => d.isOverdue));
     } else if (type == 'oldest_arrears') {
-      final overdue = details.where((d) => d.status.toLowerCase() == 'overdue').toList();
+      final overdue = details.where((d) => d.isOverdue).toList();
       if (overdue.isNotEmpty) {
-        // Find the oldest one based on dueDate
         final sortedOverdue = List<OutstandingDetail>.from(overdue)
           ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
         billsToPay.add(sortedOverdue.first);
       }
     }
 
-    if (billsToPay.isEmpty) return;
+    if (billsToPay.isEmpty) return false;
+
+    // Offline / mock flat simulation when no backend flatId exists
+    if (active.flatId == null || active.flatId!.isEmpty) {
+      final paidIds = billsToPay.map((b) => b.id).toSet();
+      final remaining = details.where((d) => !paidIds.contains(d.id)).toList();
+      final now = DateTime.now();
+      final paidLabel = 'Paid ${BillingFormatters.formatFriendlyDate(now.toIso8601String())}';
+      final newReceipts = billsToPay.map((b) {
+        final txn = 'TXN-${now.millisecondsSinceEpoch.toString().substring(7)}';
+        return PaymentHistoryItem(
+          billId: b.id,
+          monthNumber: b.monthNumber,
+          yearNumber: b.yearNumber,
+          month: b.month,
+          amount: b.amount,
+          paidDate: paidLabel,
+          transactionId: txn,
+          paymentMode: method,
+          receiptNo: 'REC-$txn',
+          billNo: b.billNo,
+          billDate: b.billDate,
+          amountInWords: b.amountInWords,
+          baseAmount: b.baseAmount,
+          breakdown: b.breakdown,
+          lateFee: b.lateFee,
+          fineAmount: b.fineAmount,
+          fineReason: b.fineReason,
+          deductionAmount: b.deductionAmount,
+          deductionReason: b.deductionReason,
+        );
+      }).toList();
+
+      final summary = _computeFlatDuesSummary(remaining);
+      final realIdx = _flats.indexOf(active);
+      if (realIdx >= 0) {
+        _flats[realIdx] = active.copyWith(
+          outstandingDetails: remaining,
+          paymentHistory: [...newReceipts, ...active.paymentHistory],
+          dues: summary['dues'],
+          currentDues: summary['currentDues'],
+          arrears: summary['arrears'],
+          arrearsMonth: summary['arrearsMonth'],
+          dueDateText: summary['dueDateText'],
+          status: summary['status'],
+        );
+        notifyListeners();
+      }
+      return true;
+    }
 
     try {
       for (final bill in billsToPay) {
-        final double? amt = double.tryParse(bill.amount.replaceAll('₹', '').replaceAll(',', '').trim());
-        if (amt != null && bill.id.isNotEmpty) {
-          await _paymentService.payBill(bill.id, amt, 'UPI');
+        final double amt = bill.numericAmount;
+        if (amt > 0 && bill.id.isNotEmpty) {
+          await _paymentService.payBill(bill.id, amt, method);
         }
       }
-      // Re-fetch flats to dynamically update all balances
+      // Re-fetch flats & bills to dynamically update all balances and receipts
       await fetchFlats();
+      return true;
     } catch (e) {
       print('[PAY OUTSTANDING DUES ERROR] $e');
+      return false;
     }
   }
 

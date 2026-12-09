@@ -225,9 +225,36 @@ class DashboardScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'My Dues (Oct 2023)',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Maintenance Dues',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () => context.go('/billing'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'View All Bills →',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -258,16 +285,16 @@ class DashboardScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
+                          color: Colors.white.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1),
                         ),
                         child: Row(
                           children: [
                             const Icon(
                               Icons.warning_amber_rounded,
                               color: Colors.amberAccent,
-                              size: 20,
+                              size: 22,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -275,19 +302,21 @@ class DashboardScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Includes outstanding arrears',
+                                    'Includes Previous Pending: ${activeFlat.arrears}',
                                     style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.95),
-                                      fontSize: 12,
+                                      color: Colors.white.withValues(alpha: 0.98),
+                                      fontSize: 13,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${activeFlat.arrears} overdue from ${activeFlat.arrearsMonth}',
+                                    activeFlat.arrearsMonth.isNotEmpty
+                                        ? 'Pending from ${activeFlat.arrearsMonth} • Current: ${activeFlat.currentDues}'
+                                        : 'Current month: ${activeFlat.currentDues}',
                                     style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.85),
-                                      fontSize: 10.5,
+                                      color: Colors.white.withValues(alpha: 0.88),
+                                      fontSize: 11.5,
                                     ),
                                   ),
                                 ],
@@ -298,7 +327,7 @@ class DashboardScreen extends StatelessWidget {
                               onPressed: () => _showArrearsBreakdown(context, activeFlat),
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                backgroundColor: Colors.white.withValues(alpha: 0.15),
+                                backgroundColor: Colors.white.withValues(alpha: 0.18),
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: RoundedRectangleBorder(
@@ -309,7 +338,7 @@ class DashboardScreen extends StatelessWidget {
                                 'Details',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -331,7 +360,7 @@ class DashboardScreen extends StatelessWidget {
                                       '/payment',
                                       extra: {
                                         'amount': activeFlat.dues,
-                                        'description': 'October 2023 Dues',
+                                        'description': 'Current Maintenance Dues',
                                         'type': 'all',
                                       },
                                     ),
@@ -855,47 +884,24 @@ class DashboardScreen extends StatelessWidget {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
-        bool isExpanded = false;
+        bool isExpanded = true;
+        final overdueBills = flat.outstandingDetails.where((d) => d.isOverdue).toList();
+        final currentBills = flat.outstandingDetails.where((d) => !d.isOverdue).toList();
         return StatefulBuilder(
           builder: (context, setState) {
-            List<Map<String, String>> arrearsList = [];
-            if (flat.buildingName.contains('Green Valley')) {
-              if (flat.arrears == '₹5,600') {
-                arrearsList = [
-                  {'month': 'August 2023', 'amount': '₹1,400'},
-                  {'month': 'July 2023', 'amount': '₹1,400'},
-                  {'month': 'June 2023', 'amount': '₹1,400'},
-                  {'month': 'May 2023', 'amount': '₹1,400'},
-                ];
-              } else if (flat.arrears == '₹4,200') {
-                arrearsList = [
-                  {'month': 'August 2023', 'amount': '₹1,400'},
-                  {'month': 'July 2023', 'amount': '₹1,400'},
-                  {'month': 'June 2023', 'amount': '₹1,400'},
-                ];
-              } else if (flat.arrears == '₹2,800') {
-                arrearsList = [
-                  {'month': 'August 2023', 'amount': '₹1,400'},
-                  {'month': 'July 2023', 'amount': '₹1,400'},
-                ];
-              } else if (flat.arrears == '₹1,400') {
-                arrearsList = [
-                  {'month': 'August 2023', 'amount': '₹1,400'},
-                ];
-              }
-            } else if (flat.buildingName.contains('Residenta')) {
-              if (flat.arrears == '₹1,000') {
-                arrearsList = [
-                  {'month': 'September 2023', 'amount': '₹1,000'},
-                ];
-              }
-            }
+            List<Map<String, String>> arrearsList = overdueBills.reversed
+                .map((b) => {'month': b.month, 'amount': b.amount})
+                .toList();
 
             if (arrearsList.isEmpty && flat.arrears != '₹0' && flat.arrears.isNotEmpty) {
               arrearsList = [
                 {'month': flat.arrearsMonth.isNotEmpty ? flat.arrearsMonth : 'Previous Month', 'amount': flat.arrears},
               ];
             }
+
+            final String currentLabel = currentBills.isNotEmpty
+                ? currentBills.map((b) => b.month).join(', ')
+                : 'Current Month Bill';
 
             final hasArrears = arrearsList.isNotEmpty;
             final oldestMonth = hasArrears ? arrearsList.last : null;
@@ -961,14 +967,14 @@ class DashboardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'October 2023 Bill',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                              Text(
+                                currentLabel,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'Current maintenance fees',
-                                style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                                'Current month maintenance dues',
+                                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                               ),
                             ],
                           ),
@@ -1204,7 +1210,7 @@ class DashboardScreen extends StatelessWidget {
                         Navigator.pop(context);
                         context.push('/payment', extra: {
                           'amount': flat.dues,
-                          'description': 'Total Dues (October + Arrears)',
+                          'description': 'All Pending Maintenance Dues',
                           'type': 'all',
                         });
                       },
@@ -1231,7 +1237,7 @@ class DashboardScreen extends StatelessWidget {
                                   Navigator.pop(context);
                                   context.push('/payment', extra: {
                                     'amount': flat.currentDues,
-                                    'description': 'October 2023 Current Dues',
+                                    'description': '$currentLabel Maintenance Dues',
                                     'type': 'current',
                                   });
                                 },
@@ -1241,7 +1247,7 @@ class DashboardScreen extends StatelessWidget {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
                           child: Text(
-                            'Pay Oct Dues (${flat.currentDues})',
+                            'Pay Current (${flat.currentDues})',
                             style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),
                             textAlign: TextAlign.center,
                           ),

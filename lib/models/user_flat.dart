@@ -1,5 +1,59 @@
 import 'package:flutter/material.dart';
 
+const List<String> _kFullMonthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+double _parseJsonNum(dynamic value) {
+  if (value == null) return 0.0;
+  if (value is num) return value.toDouble();
+  final cleaned = value
+      .toString()
+      .replaceAll('₹', '')
+      .replaceAll('RS', '')
+      .replaceAll('Rs.', '')
+      .replaceAll(',', '')
+      .trim();
+  return double.tryParse(cleaned) ?? 0.0;
+}
+
+String _formatRupeesFromDouble(double amount) {
+  final rounded = amount.round();
+  final isNeg = rounded < 0;
+  final digits = rounded.abs().toString();
+  if (digits.length <= 3) {
+    return '${isNeg ? '-' : ''}₹$digits';
+  }
+  final lastThree = digits.substring(digits.length - 3);
+  final rest = digits.substring(0, digits.length - 3);
+  final formattedRest = rest.replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{2})+$)'),
+    (m) => '${m[1]},',
+  );
+  return '${isNeg ? '-' : ''}₹$formattedRest,$lastThree';
+}
+
+String _normalizeIsoDateOnly(dynamic raw) {
+  if (raw == null) return '';
+  final s = raw.toString().trim();
+  if (s.isEmpty) return '';
+  if (s.contains('T') && RegExp(r'^\d{4}-\d{2}-\d{2}T').hasMatch(s)) {
+    return s.split('T').first;
+  }
+  return s;
+}
+
 class BillBreakdownItem {
   final int sr;
   final String particulars;
@@ -16,8 +70,11 @@ class BillBreakdownItem {
   factory BillBreakdownItem.fromJson(Map<String, dynamic> json) {
     return BillBreakdownItem(
       sr: json['sr'] != null ? int.tryParse(json['sr'].toString()) ?? 1 : 1,
-      particulars: json['particulars']?.toString() ?? json['label']?.toString() ?? 'Maintenance Charges',
-      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      particulars: json['particulars']?.toString() ??
+          json['label']?.toString() ??
+          json['head']?.toString() ??
+          'Maintenance Charges',
+      amount: _parseJsonNum(json['amount']),
       category: json['category']?.toString() ?? 'OTHER',
     );
   }
@@ -46,6 +103,9 @@ class OutstandingDetail {
   final String fineReason;
   final double deductionAmount;
   final String deductionReason;
+  final int monthNumber;
+  final int yearNumber;
+  final String rawStatus;
 
   OutstandingDetail({
     required this.id,
@@ -63,26 +123,99 @@ class OutstandingDetail {
     this.fineReason = '',
     this.deductionAmount = 0.0,
     this.deductionReason = '',
+    this.monthNumber = 0,
+    this.yearNumber = 0,
+    this.rawStatus = '',
   });
+
+  bool get isOverdue =>
+      status.toLowerCase() == 'overdue' ||
+      rawStatus.toUpperCase() == 'OVERDUE';
+
+  double get numericAmount => _parseJsonNum(amount);
+
+  double get effectiveBaseAmount => baseAmount > 0 ? baseAmount : numericAmount;
 
   factory OutstandingDetail.fromJson(Map<String, dynamic> json) {
     final rawBreakdown = json['breakdown'] as List<dynamic>? ?? [];
+    final rawMonth = json['month'];
+    final int? parsedYear = json['year'] != null ? int.tryParse(json['year'].toString()) : null;
+    final int? parsedMonthInt = rawMonth is int
+        ? rawMonth
+        : (rawMonth != null && RegExp(r'^\d{1,2}$').hasMatch(rawMonth.toString().trim())
+            ? int.tryParse(rawMonth.toString().trim())
+            : null);
+
+    int mNum = parsedMonthInt ?? 0;
+    int yNum = parsedYear ?? 0;
+    String monthLabel;
+    if (mNum >= 1 && mNum <= 12 && yNum > 0) {
+      monthLabel = '${_kFullMonthNames[mNum - 1]} $yNum';
+    } else {
+      monthLabel = rawMonth?.toString() ?? '';
+      if (yNum == 0) {
+        final ym = RegExp(r'\b(20\d{2})\b').firstMatch(monthLabel);
+        if (ym != null) yNum = int.tryParse(ym.group(0)!) ?? 0;
+      }
+      if (mNum == 0) {
+        final lower = monthLabel.toLowerCase();
+        for (int i = 0; i < _kFullMonthNames.length; i++) {
+          if (lower.contains(_kFullMonthNames[i].toLowerCase()) ||
+              lower.contains(_kFullMonthNames[i].substring(0, 3).toLowerCase())) {
+            mNum = i + 1;
+            break;
+          }
+        }
+      }
+    }
+
+    final rawAmount = json['amount'] ?? json['totalAmount'];
+    final String amountStr;
+    if (rawAmount is String && rawAmount.trim().startsWith('₹')) {
+      amountStr = rawAmount.trim();
+    } else if (rawAmount != null) {
+      amountStr = _formatRupeesFromDouble(_parseJsonNum(rawAmount));
+    } else {
+      amountStr = '₹0';
+    }
+
+    final String dueStr = _normalizeIsoDateOnly(json['dueDate']);
+    final String rawStatusStr = json['status']?.toString() ?? '';
+    String resolvedStatus = rawStatusStr;
+    final upperStatus = rawStatusStr.toUpperCase();
+    if (upperStatus == 'OVERDUE') {
+      resolvedStatus = 'Overdue';
+    } else if (upperStatus == 'PENDING') {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final parsedDue = DateTime.tryParse(dueStr);
+      final bool isPastDue = parsedDue != null && parsedDue.isBefore(today);
+      final bool isPastMonth = yNum > 0 && mNum > 0 && (yNum * 12 + mNum) < (now.year * 12 + now.month);
+      resolvedStatus = (isPastDue || isPastMonth) ? 'Overdue' : 'Current';
+    }
+
     return OutstandingDetail(
-      id: json['id'] ?? '',
-      month: json['month'] ?? '',
-      amount: json['amount'] ?? '',
-      dueDate: json['dueDate'] ?? '',
-      status: json['status'] ?? '',
+      id: json['id']?.toString() ?? '',
+      month: monthLabel,
+      amount: amountStr,
+      dueDate: dueStr,
+      status: resolvedStatus,
       billNo: json['billNo']?.toString() ?? '',
-      billDate: json['billDate']?.toString() ?? '',
+      billDate: _normalizeIsoDateOnly(json['billDate']),
       amountInWords: json['amountInWords']?.toString() ?? '',
-      baseAmount: (json['baseAmount'] as num?)?.toDouble() ?? 0.0,
-      breakdown: rawBreakdown.map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b))).toList(),
-      lateFee: (json['lateFee'] as num?)?.toDouble() ?? 0.0,
-      fineAmount: (json['fineAmount'] as num?)?.toDouble() ?? 0.0,
-      fineReason: json['fineReason'] ?? '',
-      deductionAmount: (json['deductionAmount'] as num?)?.toDouble() ?? 0.0,
-      deductionReason: json['deductionReason'] ?? '',
+      baseAmount: _parseJsonNum(json['baseAmount']),
+      breakdown: rawBreakdown
+          .whereType<Map>()
+          .map((b) => BillBreakdownItem.fromJson(Map<String, dynamic>.from(b)))
+          .toList(),
+      lateFee: _parseJsonNum(json['lateFee']),
+      fineAmount: _parseJsonNum(json['fineAmount']),
+      fineReason: json['fineReason']?.toString() ?? '',
+      deductionAmount: _parseJsonNum(json['deductionAmount']),
+      deductionReason: json['deductionReason']?.toString() ?? '',
+      monthNumber: mNum,
+      yearNumber: yNum,
+      rawStatus: rawStatusStr,
     );
   }
 
@@ -103,6 +236,9 @@ class OutstandingDetail {
       'fineReason': fineReason,
       'deductionAmount': deductionAmount,
       'deductionReason': deductionReason,
+      if (monthNumber > 0) 'monthNumber': monthNumber,
+      if (yearNumber > 0) 'yearNumber': yearNumber,
+      if (rawStatus.isNotEmpty) 'rawStatus': rawStatus,
     };
   }
 }
@@ -363,6 +499,11 @@ class PaymentHistoryItem {
   final String fineReason;
   final double deductionAmount;
   final String deductionReason;
+  final String billId;
+  final int monthNumber;
+  final int yearNumber;
+  final String dueDate;
+  final String status;
 
   PaymentHistoryItem({
     required this.month,
@@ -381,5 +522,12 @@ class PaymentHistoryItem {
     this.fineReason = '',
     this.deductionAmount = 0.0,
     this.deductionReason = '',
+    this.billId = '',
+    this.monthNumber = 0,
+    this.yearNumber = 0,
+    this.dueDate = '',
+    this.status = 'PAID',
   });
+
+  double get numericAmount => _parseJsonNum(amount);
 }

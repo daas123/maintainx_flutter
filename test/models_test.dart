@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maintain_x/features/billing/utils/billing_formatters.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 void main() {
@@ -88,6 +89,49 @@ void main() {
       expect(payment.amountInWords, equals('Rs. Three Thousand Five Hundred Only'));
       expect(payment.breakdown.length, equals(2));
       expect(payment.receiptNo, equals('REC-987654'));
+    });
+
+    test('OutstandingDetail deserializes raw /bills/my response with int month and decimal strings', () {
+      final rawApiJson = {
+        'id': 'bill-uuid-1',
+        'month': 9,
+        'year': 2024,
+        'baseAmount': '2000.00',
+        'lateFee': '100.00',
+        'fineAmount': '500.00',
+        'fineReason': 'Late payment',
+        'deductionAmount': '0.00',
+        'totalAmount': '2600.00',
+        'amount': 2600,
+        'dueDate': '2024-09-25T00:00:00.000Z',
+        'billDate': '2024-09-01T00:00:00.000Z',
+        'billNo': '105\\24-25',
+        'status': 'PENDING',
+        'breakdown': [
+          {'sr': 1, 'particulars': 'MAINTENANCE CHARGES', 'amount': '1200.00'},
+        ],
+      };
+
+      final detail = OutstandingDetail.fromJson(rawApiJson);
+      expect(detail.month, equals('September 2024'));
+      expect(detail.monthNumber, equals(9));
+      expect(detail.yearNumber, equals(2024));
+      expect(detail.amount, equals('₹2,600'));
+      expect(detail.baseAmount, equals(2000.0));
+      expect(detail.lateFee, equals(100.0));
+      expect(detail.fineAmount, equals(500.0));
+      expect(detail.dueDate, equals('2024-09-25'));
+      expect(detail.billDate, equals('2024-09-01'));
+      expect(detail.isOverdue, isTrue);
+      expect(detail.breakdown.first.amount, equals(1200.0));
+    });
+
+    test('BillingFormatters formats Indian currency, friendly dates, and methods cleanly', () {
+      expect(BillingFormatters.formatRupees(125000), equals('₹1,25,000'));
+      expect(BillingFormatters.formatRupees(2500), equals('₹2,500'));
+      expect(BillingFormatters.formatFriendlyDate('2024-09-25T00:00:00.000Z'), equals('25 Sep 2024'));
+      expect(BillingFormatters.formatPaymentMethod('NET_BANKING'), equals('Net Banking'));
+      expect(BillingFormatters.resolveBreakdown([], 2000.0).length, equals(5));
     });
   });
 }

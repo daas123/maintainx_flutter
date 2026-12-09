@@ -97,6 +97,7 @@ class AppRouter {
             customAmount: extra?['amount'] as String?,
             customDescription: extra?['description'] as String?,
             paymentType: extra?['type'] as String?,
+            billId: extra?['billId'] as String?,
           );
         },
       ),

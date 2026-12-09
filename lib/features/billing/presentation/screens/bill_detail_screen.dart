@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
+import 'package:maintain_x/features/billing/utils/billing_formatters.dart';
+import 'package:maintain_x/features/payments/presentation/screens/payment_screen.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 class BillDetailScreen extends StatelessWidget {
@@ -64,25 +66,12 @@ class BillDetailScreen extends StatelessWidget {
     final double baseValue = payment.baseAmount > 0 ? payment.baseAmount : totalAmountVal;
 
     // Use backend-provided statutory breakdown, or fallback to model co-op society split
-    List<BillBreakdownItem> particularsList = List.from(payment.breakdown);
-    if (particularsList.isEmpty) {
-      final double mCharge = (baseValue * 0.60).roundToDouble();
-      final double sFund = (baseValue * 0.05).roundToDouble();
-      final double rFund = (baseValue * 0.15).roundToDouble();
-      final double p2w = (baseValue * 0.05).roundToDouble();
-      final double p4w = baseValue - (mCharge + sFund + rFund + p2w);
-
-      particularsList = [
-        BillBreakdownItem(sr: 1, particulars: 'MAINTENANCE CHARGES (Electricity, Water, Cleaning)', amount: mCharge),
-        BillBreakdownItem(sr: 2, particulars: 'SINKING FUND', amount: sFund),
-        BillBreakdownItem(sr: 3, particulars: 'REPAIRS & MAINTENANCE FUND', amount: rFund),
-        BillBreakdownItem(sr: 4, particulars: 'TWO WHEELER PARKING CHARGES', amount: p2w),
-        BillBreakdownItem(sr: 5, particulars: 'FOUR WHEELER PARKING CHARGES', amount: p4w),
-      ];
-    }
+    List<BillBreakdownItem> particularsList =
+        BillingFormatters.resolveBreakdown(payment.breakdown, baseValue);
 
     // Add fine at the end of the particulars list if present
-    if (payment.fineAmount > 0) {
+    if (payment.fineAmount > 0 &&
+        !particularsList.any((it) => it.particulars.toUpperCase().contains('PENALTY / FINE'))) {
       particularsList.add(
         BillBreakdownItem(
           sr: particularsList.length + 1,
@@ -96,7 +85,22 @@ class BillDetailScreen extends StatelessWidget {
     final double particularsTotal = particularsList.fold(0.0, (sum, item) => sum + item.amount);
     final String amountInWords = _formatAmountInWords(totalAmountVal);
     final String billNoDisplay = payment.billNo.isNotEmpty ? payment.billNo : '124\\23-24';
-    final String billDateDisplay = payment.billDate.isNotEmpty ? payment.billDate : payment.paidDate.replaceAll('Paid ', '');
+    final String rawBillDate = payment.billDate.isNotEmpty
+        ? payment.billDate
+        : payment.paidDate.replaceAll('Paid ', '');
+    final String billDateDisplay = BillingFormatters.formatFriendlyDate(rawBillDate).isNotEmpty
+        ? BillingFormatters.formatFriendlyDate(rawBillDate)
+        : rawBillDate;
+    final String dueDateDisplay = payment.dueDate.isNotEmpty
+        ? BillingFormatters.formatFriendlyDate(payment.dueDate)
+        : '25th of Month';
+    final String modeUpper = payment.paymentMode.toUpperCase();
+    final String statusUpper = payment.status.toUpperCase();
+    final bool isOverdue = modeUpper == 'OVERDUE' || statusUpper == 'OVERDUE';
+    final bool isUnpaid = isOverdue ||
+        modeUpper == 'DUE' ||
+        modeUpper == 'PENDING' ||
+        statusUpper == 'PENDING';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F4F7),
@@ -105,7 +109,14 @@ class BillDetailScreen extends StatelessWidget {
         elevation: 0.5,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              router.pop();
+            } else {
+              Navigator.of(context).maybePop();
+            }
+          },
         ),
         title: const Text(
           'Official Maintenance Bill',
@@ -230,9 +241,9 @@ class BillDetailScreen extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'DUE DATE:  25th of Month',
-                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5, color: Colors.black),
+                            Text(
+                              'DUE DATE:  $dueDateDisplay',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5, color: Colors.black),
                             ),
                             Text(
                               'BILL DATE:  $billDateDisplay',
@@ -475,18 +486,42 @@ class BillDetailScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            border: Border.all(color: AppColors.success, width: 1.5),
+                            border: Border.all(
+                              color: isOverdue
+                                  ? AppColors.error
+                                  : (isUnpaid ? AppColors.warning : AppColors.success),
+                              width: 1.5,
+                            ),
                             borderRadius: BorderRadius.circular(8),
-                            color: AppColors.successLight,
+                            color: isOverdue
+                                ? AppColors.errorLight
+                                : (isUnpaid ? AppColors.warningLight : AppColors.successLight),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
-                            children: const [
-                              Icon(Icons.verified_rounded, color: AppColors.success, size: 16),
-                              SizedBox(width: 4),
+                            children: [
+                              Icon(
+                                isOverdue
+                                    ? Icons.warning_amber_rounded
+                                    : (isUnpaid ? Icons.schedule_rounded : Icons.verified_rounded),
+                                color: isOverdue
+                                    ? AppColors.error
+                                    : (isUnpaid ? AppColors.warning : AppColors.success),
+                                size: 16,
+                              ),
+                              const SizedBox(width: 4),
                               Text(
-                                'PAID & VERIFIED',
-                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 10, color: AppColors.success, letterSpacing: 0.5),
+                                isOverdue
+                                    ? 'OVERDUE — UNPAID'
+                                    : (isUnpaid ? 'PAYMENT PENDING' : 'PAID & VERIFIED'),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 10,
+                                  color: isOverdue
+                                      ? AppColors.error
+                                      : (isUnpaid ? AppColors.warning : AppColors.success),
+                                  letterSpacing: 0.5,
+                                ),
                               ),
                             ],
                           ),
@@ -521,9 +556,53 @@ class BillDetailScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Bottom Actions
+            if (isUnpaid) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null) {
+                      router.push(
+                        '/payment',
+                        extra: {
+                          'amount': payment.amount,
+                          'description': '${payment.month} Maintenance Bill',
+                          'type': payment.billId.isNotEmpty ? 'single' : 'all',
+                          if (payment.billId.isNotEmpty) 'billId': payment.billId,
+                        },
+                      );
+                    } else {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PaymentScreen(
+                            customAmount: payment.amount,
+                            customDescription: '${payment.month} Maintenance Bill',
+                            paymentType: payment.billId.isNotEmpty ? 'single' : 'all',
+                            billId: payment.billId.isNotEmpty ? payment.billId : null,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.payment_rounded, size: 20),
+                  label: Text(
+                    'Pay This Bill (${payment.amount})',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isOverdue ? AppColors.error : AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton.icon(
+              child: OutlinedButton.icon(
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -539,10 +618,10 @@ class BillDetailScreen extends StatelessWidget {
                   );
                 },
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
-                label: const Text('Download Official Bill PDF', style: TextStyle(fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                label: const Text('Download Official Bill PDF', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary, width: 1.5),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),

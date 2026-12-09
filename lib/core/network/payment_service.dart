@@ -12,7 +12,7 @@ class PaymentService {
     });
   }
 
-  Future<Response> getMyPayments() async {
-    return await _api.get('/payments/my');
+  Future<Response> getMyPayments({int limit = 100}) async {
+    return await _api.get('/payments/my', queryParameters: {'limit': limit});
   }
 }
