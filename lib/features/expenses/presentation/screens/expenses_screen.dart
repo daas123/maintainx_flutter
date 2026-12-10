@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/features/billing/utils/billing_formatters.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -26,17 +27,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final activeFlat = stateProvider.activeFlat;
 
     // Dynamically calculate sum of expenses
-    int totalExpenseVal = 0;
+    double totalExpenseVal = 0.0;
     for (var exp in activeFlat.expenses) {
-      final cleaned = exp.amount.replaceAll('₹', '').replaceAll(',', '').trim();
-      totalExpenseVal += int.tryParse(cleaned) ?? 0;
+      totalExpenseVal += BillingFormatters.parseAmount(exp.amount);
     }
 
     // Format expense value with Indian commas (e.g. ₹1,42,500)
-    String totalExpenseText = '₹0';
-    if (totalExpenseVal > 0) {
-      totalExpenseText = '₹${totalExpenseVal.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
-    }
+    final String totalExpenseText = totalExpenseVal > 0
+        ? BillingFormatters.formatRupees(totalExpenseVal)
+        : '₹0';
 
     return Scaffold(
       backgroundColor: AppColors.background,

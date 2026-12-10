@@ -636,8 +636,8 @@ class AppStateProvider extends ChangeNotifier {
           else if (cat == 'LIFT' || cat == 'AMC') icon = Icons.elevator;
           else if (cat == 'REPAIRS') icon = Icons.build;
 
-          final amt = _parseFloat(e['amount']) ?? 0.0;
-          final formattedAmt = '₹${amt.toStringAsFixed(0).replaceAllMapped(RegExp(r"(\d{1,3})(?=(\d{3})+(?!\d))"), (Match m) => "${m[1]},")}';
+          final amt = _parseFloat(e['rawAmount'] ?? e['amount']) ?? 0.0;
+          final formattedAmt = BillingFormatters.formatRupees(amt);
 
           String dateStr = 'Paid';
           final mInt = e['month'] ?? 10;
@@ -950,9 +950,16 @@ class AppStateProvider extends ChangeNotifier {
 
   double? _parseFloat(dynamic val) {
     if (val == null) return null;
-    if (val is double) return val;
-    if (val is int) return val.toDouble();
-    if (val is String) return double.tryParse(val);
+    if (val is num) return val.toDouble();
+    if (val is String) {
+      final cleaned = val
+          .replaceAll('₹', '')
+          .replaceAll('Rs.', '')
+          .replaceAll('RS', '')
+          .replaceAll(',', '')
+          .trim();
+      return double.tryParse(cleaned);
+    }
     return null;
   }
 
