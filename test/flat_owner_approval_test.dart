@@ -216,14 +216,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       await tester.tap(find.text('Accounts'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
 
       expect(find.text('Edit Owner & Phone'), findsWidgets);
       expect(find.text('Manage Accounts & Limits'), findsWidgets);
 
-      await tester.ensureVisible(find.text('Edit Owner & Phone').first);
-      await tester.tap(find.text('Edit Owner & Phone').first);
+      final editOwnerBtn = find.text('Edit Owner & Phone').first;
+      await tester.ensureVisible(editOwnerBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(editOwnerBtn);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Update Owner'), findsOneWidget);
@@ -255,6 +256,7 @@ void main() {
             'phone': '8080742420',
             'role': 'OWNER',
             'isPrimaryOwner': true,
+            'status': 'APPROVED',
             'approvalStatus': 'APPROVED',
             'approvalTarget': 'FLAT_OWNER',
           },
@@ -265,6 +267,7 @@ void main() {
             'phone': '9111222333',
             'role': 'FAMILY',
             'isPrimaryOwner': false,
+            'status': 'PENDING',
             'approvalStatus': 'PENDING',
             'approvalTarget': 'FLAT_OWNER',
           },
@@ -287,11 +290,14 @@ void main() {
       await tester.tap(find.text('Open Sheet'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Registered Flat Owner'), findsOneWidget);
       expect(find.text('Primary Owner'), findsOneWidget);
+      await tester.ensureVisible(find.text('Awaiting Flat Owner Approval'));
       expect(find.text('Awaiting Flat Owner Approval'), findsOneWidget);
       expect(find.text('Approve'), findsNothing);
       expect(find.text('Reject'), findsNothing);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.text('Registered Flat Owner'), findsOneWidget);
     });
   });
 }

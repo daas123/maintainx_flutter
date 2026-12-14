@@ -146,11 +146,15 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
       orElse: () => widget.flat,
     );
 
-    final String latestOwnerName = latestFlat['ownerName']?.toString() ?? latestFlat['owner']?['name']?.toString() ?? 'Unassigned';
+    final String latestOwnerName = latestFlat['ownerName']?.toString() ?? latestFlat['owner']?['name']?.toString() ?? primaryName;
     final String latestOwnerPhone = latestFlat['ownerPhone']?.toString() ?? latestFlat['owner']?['phone']?.toString() ?? '';
     final List<dynamic> accounts = latestFlat['accounts'] is List ? (latestFlat['accounts'] as List) : [];
-    final int activeCount = accounts.where((a) => a['status'] == 'APPROVED').length;
-    final int pendingCount = accounts.where((a) => a['status'] == 'PENDING').length;
+    final int activeCount = accounts
+        .where((a) => (a['status'] ?? a['approvalStatus'] ?? 'APPROVED').toString().toUpperCase() == 'APPROVED')
+        .length;
+    final int pendingCount = accounts
+        .where((a) => (a['status'] ?? a['approvalStatus'] ?? '').toString().toUpperCase() == 'PENDING')
+        .length;
 
     return Container(
       constraints: BoxConstraints(
@@ -218,7 +222,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '$floor • Primary Resident: $primaryName',
+                        '$floor • Owner: $latestOwnerName${latestOwnerPhone.isNotEmpty ? ' ($latestOwnerPhone)' : ''}',
                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -242,64 +246,6 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(20),
               children: [
-                // Registered Flat Owner Details Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: latestOwnerPhone.isNotEmpty ? AppColors.successLight.withValues(alpha: 0.45) : AppColors.warningLight,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: latestOwnerPhone.isNotEmpty
-                          ? AppColors.success.withValues(alpha: 0.35)
-                          : AppColors.warning.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Registered Flat Owner',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              latestOwnerName,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              latestOwnerPhone.isNotEmpty ? '📞 $latestOwnerPhone' : 'No owner mobile number set',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: latestOwnerPhone.isNotEmpty ? AppColors.success : AppColors.warning,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => FlatAccountsBottomSheet.showEditOwnerDialog(context, latestFlat),
-                        icon: const Icon(Icons.edit_outlined, size: 15),
-                        label: const Text('Edit Owner', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
                 // Account Capacity & Limit Management Card
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -463,7 +409,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                     final String name = accMap['name']?.toString() ?? 'Resident';
                     final String phone = accMap['phone']?.toString() ?? '';
                     final String role = accMap['role']?.toString().toUpperCase() ?? 'RESIDENT';
-                    final String status = accMap['status']?.toString().toUpperCase() ?? 'APPROVED';
+                    final String status = (accMap['status'] ?? accMap['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
                     final String? notes = accMap['notes']?.toString();
                     final bool isPending = status == 'PENDING';
                     final String approvalTarget = accMap['approvalTarget']?.toString().toUpperCase() ?? 'BUILDING_ADMIN';
@@ -592,73 +538,75 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                           const SizedBox(height: 8),
 
                           // Action Buttons
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              if (isPending && approvalTarget == 'FLAT_OWNER') ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.infoLight,
-                                    borderRadius: BorderRadius.circular(8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (isPending && approvalTarget == 'FLAT_OWNER') ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.infoLight,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Awaiting Flat Owner Approval',
+                                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.info),
+                                    ),
                                   ),
-                                  child: const Text(
-                                    'Awaiting Flat Owner Approval',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.info),
+                                ] else if (isPending) ...[
+                                  OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.error,
+                                      side: const BorderSide(color: AppColors.error),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    ),
+                                    onPressed: () async {
+                                      await provider.rejectJoinRequest(userFlatId);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Account request for $name rejected.'),
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text('Reject', style: TextStyle(fontSize: 11)),
                                   ),
-                                ),
-                              ] else if (isPending) ...[
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    side: const BorderSide(color: AppColors.error),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.success,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    ),
+                                    onPressed: () async {
+                                      await provider.approveJoinRequest(userFlatId);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Account for $name approved on Flat $flatNo.'),
+                                            backgroundColor: AppColors.success,
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                   ),
-                                  onPressed: () async {
-                                    await provider.rejectJoinRequest(userFlatId);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Account request for $name rejected.'),
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  child: const Text('Reject', style: TextStyle(fontSize: 11)),
-                                ),
-                                const SizedBox(width: 8),
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.success,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                  ),
-                                  onPressed: () async {
-                                    await provider.approveJoinRequest(userFlatId);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Account for $name approved on Flat $flatNo.'),
-                                          backgroundColor: AppColors.success,
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                ),
-                              ] else ...[
-                                if (isPrimaryOwner)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: Container(
+                                ] else ...[
+                                  if (isPrimaryOwner)
+                                    Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
                                         color: AppColors.primaryLight,
@@ -669,25 +617,82 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                         style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
                                       ),
                                     ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.error,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () => _confirmUnlinkAccount(context, provider, flatId, userFlatId, name, flatNo),
+                                    icon: const Icon(Icons.link_off, size: 14),
+                                    label: const Text('Unlink Account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                   ),
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  onPressed: () => _confirmUnlinkAccount(context, provider, flatId, userFlatId, name, flatNo),
-                                  icon: const Icon(Icons.link_off, size: 14),
-                                  label: const Text('Unlink Account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ],
                       ),
                     );
                   }),
+                const SizedBox(height: 6),
+                // Registered Flat Owner Details Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: latestOwnerPhone.isNotEmpty ? AppColors.successLight.withValues(alpha: 0.45) : AppColors.warningLight,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: latestOwnerPhone.isNotEmpty
+                          ? AppColors.success.withValues(alpha: 0.35)
+                          : AppColors.warning.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Registered Flat Owner',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              latestOwnerName,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              latestOwnerPhone.isNotEmpty ? '📞 $latestOwnerPhone' : 'No owner mobile number set',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: latestOwnerPhone.isNotEmpty ? AppColors.success : AppColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => FlatAccountsBottomSheet.showEditOwnerDialog(context, latestFlat),
+                        icon: const Icon(Icons.edit_outlined, size: 15),
+                        label: const Text('Edit Owner', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
