@@ -182,7 +182,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'No pending tenant join requests to approve.',
+                    'No pending join requests in Building Admin queue.\nFlats with a registered Flat Owner route join requests directly to the Flat Owner.',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                     textAlign: TextAlign.center,
                   ),
@@ -475,6 +475,10 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
             final int maxAccounts = flat['maxAccounts'] as int? ?? 5;
             final int pendingAcc = flat['pendingAccountsCount'] as int? ?? 0;
             final String ownerName = flat['ownerName']?.toString() ?? flat['owner']?['name']?.toString() ?? 'Unoccupied';
+            final String ownerPhone = (flat['ownerPhone'] ?? flat['owner']?['phone'] ?? '').toString().trim();
+            final Map<String, dynamic> flatMap = flat is Map<String, dynamic>
+                ? flat
+                : Map<String, dynamic>.from(flat as Map);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -538,6 +542,30 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                     'Resident: $ownerName ($resType)',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        ownerPhone.isNotEmpty ? Icons.phone_outlined : Icons.phone_disabled_outlined,
+                        size: 13,
+                        color: ownerPhone.isNotEmpty ? AppColors.textSecondary : AppColors.warning,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          ownerPhone.isNotEmpty
+                              ? 'Owner Phone: $ownerPhone'
+                              : 'No owner phone set (Admin approves requests)',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: ownerPhone.isNotEmpty ? AppColors.textSecondary : AppColors.warning,
+                            fontWeight: ownerPhone.isNotEmpty ? FontWeight.normal : FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                   if (pendingAcc > 0) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -546,6 +574,21 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                     ),
                   ],
                   const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.border),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () => FlatAccountsBottomSheet.showEditOwnerDialog(context, flatMap),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Edit Owner & Phone', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(

@@ -253,6 +253,11 @@ class UserFlat {
   final String dueDateText;
   final String status; // 'Paid', 'Unpaid'
   final String approvalStatus; // 'PENDING', 'APPROVED', 'REJECTED'
+  final String approvalTarget; // 'BUILDING_ADMIN', 'FLAT_OWNER'
+  final bool isPrimaryOwner;
+  final int pendingMemberRequestsCount;
+  final String? ownerPhone;
+  final String? ownerName;
   final List<ExpenseItem> expenses;
   final List<NoticeItem> notices;
   final List<String> rules;
@@ -275,6 +280,11 @@ class UserFlat {
     required this.dueDateText,
     required this.status,
     this.approvalStatus = 'APPROVED',
+    this.approvalTarget = 'BUILDING_ADMIN',
+    this.isPrimaryOwner = false,
+    this.pendingMemberRequestsCount = 0,
+    this.ownerPhone,
+    this.ownerName,
     required this.expenses,
     required this.notices,
     required this.rules,
@@ -298,6 +308,11 @@ class UserFlat {
     String? dueDateText,
     String? status,
     String? approvalStatus,
+    String? approvalTarget,
+    bool? isPrimaryOwner,
+    int? pendingMemberRequestsCount,
+    String? ownerPhone,
+    String? ownerName,
     List<ExpenseItem>? expenses,
     List<NoticeItem>? notices,
     List<String>? rules,
@@ -320,6 +335,11 @@ class UserFlat {
       dueDateText: dueDateText ?? this.dueDateText,
       status: status ?? this.status,
       approvalStatus: approvalStatus ?? this.approvalStatus,
+      approvalTarget: approvalTarget ?? this.approvalTarget,
+      isPrimaryOwner: isPrimaryOwner ?? this.isPrimaryOwner,
+      pendingMemberRequestsCount: pendingMemberRequestsCount ?? this.pendingMemberRequestsCount,
+      ownerPhone: ownerPhone ?? this.ownerPhone,
+      ownerName: ownerName ?? this.ownerName,
       expenses: expenses ?? this.expenses,
       notices: notices ?? this.notices,
       rules: rules ?? this.rules,

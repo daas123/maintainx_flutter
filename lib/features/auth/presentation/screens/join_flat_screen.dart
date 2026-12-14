@@ -70,18 +70,30 @@ class _JoinFlatScreenState extends State<JoinFlatScreen> {
     if (mounted) {
       setState(() => _isSubmitting = false);
       if (success) {
+        final msg = state.lastJoinFlatMessage.isNotEmpty
+            ? state.lastJoinFlatMessage
+            : (state.lastJoinApprovalTarget == 'FLAT_OWNER'
+                ? 'Join request submitted! Pending approval from your Flat Owner.'
+                : 'Join request submitted! Pending approval from Building Admin.');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🎉 Join request submitted! Pending approval from committee.'),
+          SnackBar(
+            content: Text(msg),
             backgroundColor: AppColors.success,
           ),
         );
-        // Clear back-stack and navigate to /verification tracker
-        context.go('/verification');
+        // Clear back-stack and navigate to /dashboard if auto-approved, else /verification
+        if (state.hasApprovedFlat && state.flats.any((f) => f.flatNo == flatNo && f.approvalStatus == 'APPROVED')) {
+          context.go('/dashboard');
+        } else {
+          context.go('/verification');
+        }
       } else {
+        final errMsg = state.lastJoinFlatMessage.isNotEmpty
+            ? state.lastJoinFlatMessage
+            : 'Failed to submit join request. Please try again.';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to submit join request. Please try again.'),
+          SnackBar(
+            content: Text(errMsg),
             backgroundColor: AppColors.error,
           ),
         );

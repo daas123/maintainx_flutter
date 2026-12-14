@@ -36,20 +36,21 @@ flutter test test/admin_features_test.dart test/full_interactive_ui_audit_test.d
 ```
 - `test/resident_view_isolation_test.dart` — verifies Resident View never renders `Add Expense`, `Generate Monthly Bills`, `Add Rule`, or create-notice `+`, and `AdminDashboardScreen` avatar tap clears `isAdminMode`.
 - `test/admin_features_test.dart` — Admin Billing simplified dialog, registration-month bounds, duplicate-month lock, status change audit logs, onboarding, flat accounts, Admin Controls.
-- `test/full_interactive_ui_audit_test.dart`, `test/auth_flow_test.dart`, `test/recurring_events_ui_test.dart`, `test/models_test.dart`, `test/statutory_bill_screen_test.dart`.
+- `test/full_interactive_ui_audit_test.dart`, `test/auth_flow_test.dart`, `test/recurring_events_ui_test.dart`, `test/models_test.dart`, `test/statutory_bill_screen_test.dart`, `test/billing_screen_test.dart`, `test/flat_owner_approval_test.dart`.
 
 ## 5. Changelog (Recent)
+- **2026-12-14:** Implemented Flat Owner approval flow & Building Admin flat owner editing: added `approvalTarget`, `isPrimaryOwner`, `pendingMemberRequestsCount`, `ownerPhone`, `ownerName` to `UserFlat`, added Flat Owner member approval/removal APIs + state in `AuthService`/`AppStateProvider`, created `FlatMembersBottomSheet` wired to `DashboardScreen` banner and `ProfileScreen` (`Manage` / `Owner Review` vs `Admin Review`), updated `VerificationScreen`/`JoinFlatScreen` approval target copy, updated `AdminControlsScreen` + `FlatAccountsBottomSheet` with `Edit Owner & Phone` (`PATCH /admin/flats/:id/owner`) and `Awaiting Flat Owner Approval` guardrails. Added `test/flat_owner_approval_test.dart`.
 - **2026-12-09:** Redesigned & refactored resident billing (`BillingScreen`, `BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`, `BillingFormatters`, `BillDetailScreen`, `PaymentScreen`, `DashboardScreen`) for senior-friendly readability: split **Total Pending** into **Previous Pending (Overdue)** vs **Current Month**, added **All / Pending / Old Bills** filter bar, per-bill **Pay** buttons, accurate unpaid bill status stamps (`PAYMENT PENDING` / `OVERDUE — UNPAID`), and fixed `AppStateProvider.fetchBills()` crash on `/bills/my` integer `month` / decimal string fields + merged `/payments/my` (`limit: 100`) and `PAID` bills so 2023–2026 history renders completely. Added `test/billing_screen_test.dart` and updated `test/models_test.dart`.
 - **2026-12-08:** Wrapped `SwitchListTile` / `ListTile` cards in dedicated `Material` widgets (`AdminExpensesScreen`, `SearchSocietyScreen`) to fix Flutter 3.50+ `ListTile` inside `DecoratedBox` assertions, and updated `test/full_interactive_ui_audit_test.dart` to scroll `SwitchListTile` and close button into view on phone viewport.
 - **2026-12-05:** Isolated Resident View from all admin creation/billing controls (`ExpensesScreen`, `BillingScreen`, `RulesScreen`, `NoticesScreen`, `MainLayout`, `AdminDashboardScreen` avatar tap); simplified `AdminBillingScreen` & `Generate Bills` dialog for elderly Secretary/Chairman with registration-month bounds and already-generated month locking; added `resident_view_isolation_test.dart`.
 
 ## 6. Cross-Machine Handoff (Cloud Shell <-> Home Local Machine)
-- **Last Session:** `2026-12-09` from **Cloud Shell**
+- **Last Session:** `2026-12-14` from **Cloud Shell**
 - **Live iPhone / Web Preview:** `https://daas123.github.io/maintainx_flutter/` (auto-deployed via `.github/workflows/web-preview.yml` on push to `main`)
 - **Backend API:** `https://maintainx-nodejs.onrender.com/api`
 - **What Happened:**
-  - Redesigned resident billing UI for senior/elderly clarity (`BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`, `BillingFormatters`) and fixed `AppStateProvider.fetchBills()` `/bills/my` deserialization crash + `PaymentService.getMyPayments(limit: 100)` + `BillDetailScreen` unpaid status stamp + `DashboardScreen` dynamic dues breakdown.
-  - Added `test/billing_screen_test.dart` and `/bills/my` deserialization tests in `test/models_test.dart`.
+  - Added Flat Owner join-request management (`FlatMembersBottomSheet`, `DashboardScreen` banner, `ProfileScreen` Manage/Owner Review badge), `VerificationScreen`/`JoinFlatScreen` target messaging, and Building Admin `Edit Owner & Phone` dialog (`FlatAccountsBottomSheet` + `AdminControlsScreen` calling `PATCH /admin/flats/:id/owner`).
+  - Added `test/flat_owner_approval_test.dart`.
 - **Next / Open Items:**
-  - Verify `Flutter Web Preview Deploy` CI passes and test live `al meena apt` (`S-701`) billing view on web preview.
+  - Confirm `Flutter Web Preview Deploy` CI passes `flutter analyze`, `flutter test`, and GitHub Pages deploy cleanly.
   - Run a final native iOS/Android build check before app-store release.

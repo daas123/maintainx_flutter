@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
+import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -445,9 +446,12 @@ class ProfileScreen extends StatelessWidget {
                     return GestureDetector(
                       onTap: () {
                         if (flat.approvalStatus == 'PENDING') {
+                          final msg = flat.approvalTarget == 'FLAT_OWNER'
+                              ? 'Verification pending. Waiting for your Flat Owner to approve.'
+                              : 'Verification pending. Waiting for Building Admin approval.';
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Verification pending for this flat. Please wait for admin approval.'),
+                            SnackBar(
+                              content: Text(msg),
                               backgroundColor: AppColors.warning,
                             ),
                           );
@@ -456,7 +460,7 @@ class ProfileScreen extends StatelessWidget {
                         if (flat.approvalStatus == 'REJECTED') {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('This request has been rejected by the admin.'),
+                              content: Text('This join request was rejected.'),
                               backgroundColor: AppColors.error,
                             ),
                           );
@@ -496,120 +500,172 @@ class ProfileScreen extends StatelessWidget {
                             width: isActive ? 2 : 1,
                           ),
                         ),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: isActive ? AppColors.primaryLight : AppColors.background,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.apartment,
-                                color: isActive ? AppColors.primary : AppColors.textSecondary,
-                                size: 24,
-                              ),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: isActive ? AppColors.primaryLight : AppColors.background,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.apartment,
+                                    color: isActive ? AppColors.primary : AppColors.textSecondary,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        flat.buildingName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Flat ${flat.flatNo} • ${flat.city}',
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (isActive)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.successLight,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.check_circle, color: AppColors.success, size: 14),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Active',
+                                          style: TextStyle(
+                                            color: AppColors.success,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                else if (flat.approvalStatus == 'PENDING')
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.warningLight,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.hourglass_empty, color: AppColors.warning, size: 14),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          flat.approvalTarget == 'FLAT_OWNER' ? 'Owner Review' : 'Admin Review',
+                                          style: const TextStyle(
+                                            color: AppColors.warning,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                else if (flat.approvalStatus == 'REJECTED')
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.errorLight,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.cancel, color: AppColors.error, size: 14),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Rejected',
+                                          style: TextStyle(
+                                            color: AppColors.error,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    color: AppColors.textTertiary,
+                                    size: 20,
+                                  ),
+                              ],
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            if (flat.approvalStatus == 'APPROVED' &&
+                                (flat.isPrimaryOwner ||
+                                    provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
+                                    flat.pendingMemberRequestsCount > 0)) ...[
+                              const SizedBox(height: 12),
+                              const Divider(height: 1),
+                              const SizedBox(height: 10),
+                              Row(
                                 children: [
-                                  Text(
-                                    flat.buildingName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: AppColors.textPrimary,
+                                  const Icon(Icons.manage_accounts_outlined, size: 16, color: AppColors.primary),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      (provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
+                                              flat.pendingMemberRequestsCount > 0)
+                                          ? '${provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ? provider.flatPendingRequestsForFlat(flat.flatId).length : flat.pendingMemberRequestsCount} Pending Join Request(s)'
+                                          : 'Primary Owner • Manage Flat Access',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: (provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
+                                                flat.pendingMemberRequestsCount > 0)
+                                            ? AppColors.warning
+                                            : AppColors.primary,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Flat ${flat.flatNo} • ${flat.city}',
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 12,
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    onPressed: () => FlatMembersBottomSheet.show(context, flat),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primary,
+                                      side: const BorderSide(color: AppColors.primary),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                    child: const Text(
+                                      'Manage',
+                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                            if (isActive)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: AppColors.successLight,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.check_circle, color: AppColors.success, size: 14),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Active',
-                                      style: TextStyle(
-                                        color: AppColors.success,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else if (flat.approvalStatus == 'PENDING')
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: AppColors.warningLight,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.hourglass_empty, color: AppColors.warning, size: 14),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Pending',
-                                      style: TextStyle(
-                                        color: AppColors.warning,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else if (flat.approvalStatus == 'REJECTED')
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: AppColors.errorLight,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.cancel, color: AppColors.error, size: 14),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Rejected',
-                                      style: TextStyle(
-                                        color: AppColors.error,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              const Icon(
-                                Icons.chevron_right,
-                                color: AppColors.textTertiary,
-                                size: 20,
-                              ),
+                            ],
                           ],
                         ),
                       ),

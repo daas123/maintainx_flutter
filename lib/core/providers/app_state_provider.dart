@@ -80,6 +80,24 @@ class AppStateProvider extends ChangeNotifier {
   bool _isPendingRequestsLoading = false;
   bool get isPendingRequestsLoading => _isPendingRequestsLoading;
 
+  // Flat Owner pending member join requests
+  List<dynamic> _flatPendingRequests = [];
+  List<dynamic> get flatPendingRequests => _flatPendingRequests;
+  bool _isFlatPendingLoading = false;
+  bool get isFlatPendingLoading => _isFlatPendingLoading;
+  String _lastJoinFlatMessage = '';
+  String get lastJoinFlatMessage => _lastJoinFlatMessage;
+  String _lastJoinApprovalTarget = 'BUILDING_ADMIN';
+  String get lastJoinApprovalTarget => _lastJoinApprovalTarget;
+
+  List<dynamic> flatPendingRequestsForFlat(String? flatId) {
+    if (flatId == null || flatId.isEmpty) return const [];
+    return _flatPendingRequests
+        .where((r) => r['flatId']?.toString() == flatId || r['flat']?['id']?.toString() == flatId)
+        .toList();
+  }
+  bool get isPendingRequestsLoading => _isPendingRequestsLoading;
+
   List<dynamic> _adminBills = [];
   List<dynamic> get adminBills => _adminBills;
   Map<String, dynamic>? _adminBillsSummary;
@@ -470,6 +488,11 @@ class AppStateProvider extends ChangeNotifier {
               dueDateText: f['dueDateText'] ?? 'No Outstanding Dues',
               status: f['status'] ?? 'Paid',
               approvalStatus: f['approvalStatus'] ?? 'APPROVED',
+              approvalTarget: f['approvalTarget']?.toString() ?? 'BUILDING_ADMIN',
+              isPrimaryOwner: f['isPrimaryOwner'] == true,
+              pendingMemberRequestsCount: int.tryParse(f['pendingMemberRequestsCount']?.toString() ?? '0') ?? 0,
+              ownerPhone: f['ownerPhone']?.toString(),
+              ownerName: f['ownerName']?.toString(),
               currentDues: f['currentDues'] ?? '₹0',
               arrears: f['arrears'] ?? '₹0',
               arrearsMonth: f['arrearsMonth'] ?? '',
@@ -500,6 +523,7 @@ class AppStateProvider extends ChangeNotifier {
         fetchNotices();
         fetchExpenses();
         fetchBills();
+        fetchFlatPendingRequests();
       }
     } catch (e) {
       print('[FETCH FLATS ERROR] $e');
@@ -1287,14 +1311,24 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<bool> requestJoinFlat(String buildingCode, String flatNo, String wing, String ownerName) async {
+    _lastJoinFlatMessage = '';
+    _lastJoinApprovalTarget = 'BUILDING_ADMIN';
     try {
       final response = await _authService.joinFlat(buildingCode, flatNo, wing, ownerName);
       if (response.data != null && response.data['success'] == true) {
+        _lastJoinFlatMessage = response.data['message']?.toString() ?? '';
+        final resData = response.data['data'];
+        if (resData is Map && resData['approvalTarget'] != null) {
+          _lastJoinApprovalTarget = resData['approvalTarget'].toString();
+        }
         await fetchFlats();
         notifyListeners();
         return true;
       }
     } catch (e) {
+      if (e is DioException && e.response?.data is Map) {
+        _lastJoinFlatMessage = e.response?.data['message']?.toString() ?? '';
+      }
       print('[REQUEST JOIN FLAT ERROR] $e');
     }
     return false;
@@ -1941,6 +1975,7 @@ class AppStateProvider extends ChangeNotifier {
             fetchExpenses();
             fetchBills();
             fetchCommitteeMembers();
+            fetchFlatPendingRequests();
           }
         } catch (e) {
           print('[SWITCH FLAT ERROR] $e');
@@ -2317,6 +2352,21 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setFlatsForTest(List<UserFlat> flats, {int activeIndex = 0}) {
+    _flats
+      ..clear()
+      ..addAll(flats);
+    _activeFlatIndex = flats.isEmpty
+        ? 0
+        : activeIndex.clamp(0, flats.length - 1);
+    notifyListeners();
+  }
+
+  void setFlatPendingRequestsForTest(List<dynamic> requests) {
+    _flatPendingRequests = List<dynamic>.from(requests);
+    notifyListeners();
+  }
+
   // Add an expense to the active flat
   Future<void> addExpenseItem(ExpenseItem item) async {
     // 1. Optimistic UI update: Immediately insert into the active flat's expense list
@@ -2509,6 +2559,114 @@ class AppStateProvider extends ChangeNotifier {
       }
     } catch (e) {
       print('[REJECT REQUEST ERROR] $e');
+    }
+    return false;
+  }
+
+  // ─── Flat Owner Approval & Member Management Actions ──────────────────────
+  Future<void> fetchFlatPendingRequests() async {
+    if (!_isAuthenticated && _flats.every((f) => f.flatId == null || f.flatId!.isEmpty)) {
+      return;
+    }
+    _isFlatPendingLoading = true;
+    notifyListeners();
+    try {
+      final response = await _authService.getFlatPendingRequests();
+      if (response.data != null && response.data['success'] == true) {
+        _flatPendingRequests = response.data['data'] ?? [];
+      }
+    } catch (e) {
+      print('[FETCH FLAT PENDING REQUESTS ERROR] $e');
+    } finally {
+      _isFlatPendingLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> approveFlatMemberRequest(String userFlatId) async {
+    try {
+      final response = await _authService.approveFlatMemberRequest(userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[APPROVE FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> rejectFlatMemberRequest(String userFlatId) async {
+    try {
+      final response = await _authService.rejectFlatMemberRequest(userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[REJECT FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<Map<String, dynamic>?> fetchMyFlatMembers(String flatId) async {
+    try {
+      final response = await _authService.getMyFlatMembers(flatId);
+      if (response.data != null && response.data['success'] == true) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+    } catch (e) {
+      print('[FETCH MY FLAT MEMBERS ERROR] $e');
+    }
+    return null;
+  }
+
+  Future<bool> unlinkMyFlatMember(String flatId, String userFlatId) async {
+    try {
+      final response = await _authService.unlinkMyFlatMember(flatId, userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[UNLINK MY FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> updateAdminFlatOwnerDetails({
+    required String flatId,
+    String? ownerName,
+    String? ownerPhone,
+    String? residentType,
+  }) async {
+    final flatIndex = _adminFlats.indexWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+    );
+    if (flatIndex >= 0) {
+      if (ownerName != null) _adminFlats[flatIndex]['ownerName'] = ownerName.trim().isEmpty ? null : ownerName.trim();
+      if (ownerPhone != null) _adminFlats[flatIndex]['ownerPhone'] = ownerPhone.trim().isEmpty ? null : ownerPhone.trim();
+      if (residentType != null) _adminFlats[flatIndex]['residentType'] = residentType;
+      notifyListeners();
+    }
+
+    try {
+      final response = await _authService.updateFlatOwnerDetails(
+        flatId: flatId,
+        ownerName: ownerName,
+        ownerPhone: ownerPhone,
+        residentType: residentType,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminFlats(),
+          fetchPendingRequests(),
+          fetchAdminCommitteeFlats(),
+        ]);
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE ADMIN FLAT OWNER ERROR] $e');
     }
     return false;
   }

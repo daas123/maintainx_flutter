@@ -17,6 +17,107 @@ class FlatAccountsBottomSheet extends StatefulWidget {
     );
   }
 
+  static void showEditOwnerDialog(BuildContext context, Map<String, dynamic> flat) {
+    final flatId = flat['id']?.toString() ?? '';
+    final flatNo = flat['flatNumber']?.toString() ?? 'N/A';
+    final wing = flat['wing']?.toString() ?? 'Main';
+    final nameCtrl = TextEditingController(text: flat['ownerName']?.toString() ?? '');
+    final phoneCtrl = TextEditingController(text: flat['ownerPhone']?.toString() ?? '');
+    String residentType = (flat['residentType']?.toString().toUpperCase() == 'TENANT') ? 'TENANT' : 'OWNER';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text('Update Owner — Flat $flatNo ($wing)'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Set or update the Flat Owner details and mobile number. Once an owner mobile is set, future join requests for this flat go directly to the Flat Owner.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Flat Owner / Resident Name',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Owner Mobile Number',
+                    hintText: 'e.g. 9876543210 (leave blank to clear)',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: residentType,
+                  decoration: const InputDecoration(
+                    labelText: 'Occupancy Type',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'OWNER', child: Text('Owner')),
+                    DropdownMenuItem(value: 'TENANT', child: Text('Tenant')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => residentType = val);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final provider = Provider.of<AppStateProvider>(context, listen: false);
+                Navigator.pop(ctx);
+                final ok = await provider.updateAdminFlatOwnerDetails(
+                  flatId: flatId,
+                  ownerName: nameCtrl.text.trim(),
+                  ownerPhone: phoneCtrl.text.trim(),
+                  residentType: residentType,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Owner details updated for Flat $flatNo!'
+                            : 'Failed to update owner details. Please try again.',
+                      ),
+                      backgroundColor: ok ? AppColors.success : AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Save Owner'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   State<FlatAccountsBottomSheet> createState() => _FlatAccountsBottomSheetState();
 }
@@ -45,6 +146,8 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
       orElse: () => widget.flat,
     );
 
+    final String latestOwnerName = latestFlat['ownerName']?.toString() ?? latestFlat['owner']?['name']?.toString() ?? 'Unassigned';
+    final String latestOwnerPhone = latestFlat['ownerPhone']?.toString() ?? latestFlat['owner']?['phone']?.toString() ?? '';
     final List<dynamic> accounts = latestFlat['accounts'] is List ? (latestFlat['accounts'] as List) : [];
     final int activeCount = accounts.where((a) => a['status'] == 'APPROVED').length;
     final int pendingCount = accounts.where((a) => a['status'] == 'PENDING').length;
@@ -139,6 +242,64 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(20),
               children: [
+                // Registered Flat Owner Details Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: latestOwnerPhone.isNotEmpty ? AppColors.successLight.withValues(alpha: 0.45) : AppColors.warningLight,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: latestOwnerPhone.isNotEmpty
+                          ? AppColors.success.withValues(alpha: 0.35)
+                          : AppColors.warning.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Registered Flat Owner',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              latestOwnerName,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              latestOwnerPhone.isNotEmpty ? '📞 $latestOwnerPhone' : 'No owner mobile number set',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: latestOwnerPhone.isNotEmpty ? AppColors.success : AppColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => FlatAccountsBottomSheet.showEditOwnerDialog(context, latestFlat),
+                        icon: const Icon(Icons.edit_outlined, size: 15),
+                        label: const Text('Edit Owner', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
                 // Account Capacity & Limit Management Card
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -232,7 +393,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Rule: Once a resident is attached, any secondary account registering for this flat requires Admin approval.',
+                        'Rule: Flats with a registered owner route secondary requests to the Flat Owner. Flats without an owner route to Building Admin.',
                         style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary, fontStyle: FontStyle.italic),
                       ),
                     ],
@@ -305,6 +466,8 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                     final String status = accMap['status']?.toString().toUpperCase() ?? 'APPROVED';
                     final String? notes = accMap['notes']?.toString();
                     final bool isPending = status == 'PENDING';
+                    final String approvalTarget = accMap['approvalTarget']?.toString().toUpperCase() ?? 'BUILDING_ADMIN';
+                    final bool isPrimaryOwner = accMap['isPrimaryOwner'] == true;
 
                     final Color roleBg = role == 'OWNER'
                         ? const Color(0xFFEEF2FF)
@@ -432,7 +595,19 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              if (isPending) ...[
+                              if (isPending && approvalTarget == 'FLAT_OWNER') ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.infoLight,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'Awaiting Flat Owner Approval',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.info),
+                                  ),
+                                ),
+                              ] else if (isPending) ...[
                                 OutlinedButton(
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.error,
@@ -480,6 +655,21 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                   child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                 ),
                               ] else ...[
+                                if (isPrimaryOwner)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryLight,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Primary Owner',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                      ),
+                                    ),
+                                  ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
                                     foregroundColor: AppColors.error,

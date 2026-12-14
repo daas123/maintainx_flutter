@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
+import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -213,6 +214,16 @@ class DashboardScreen extends StatelessWidget {
               // Ambient Greeting & Weather/AQI Widget
               _buildAmbientGreetingAndWeather(context, stateProvider),
               const SizedBox(height: 20),
+
+              // Flat Owner Pending Member Join Requests Banner
+              if (stateProvider.flatPendingRequestsForFlat(activeFlat.flatId).isNotEmpty) ...[
+                _buildFlatOwnerJoinRequestsBanner(
+                  context,
+                  activeFlat,
+                  stateProvider.flatPendingRequestsForFlat(activeFlat.flatId),
+                ),
+                const SizedBox(height: 18),
+              ],
 
               // Summary Card
               Container(
@@ -2095,6 +2106,72 @@ class DashboardScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildFlatOwnerJoinRequestsBanner(
+    BuildContext context,
+    UserFlat activeFlat,
+    List<dynamic> pendingRequests,
+  ) {
+    final firstApplicant = pendingRequests.first['user']?['name']?.toString() ?? 'Someone';
+    final count = pendingRequests.length;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.6), width: 1.4),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.person_add_alt_1_rounded, color: AppColors.warning, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  count == 1
+                      ? '$firstApplicant wants to join Flat ${activeFlat.flatNo}'
+                      : '$count Join Requests for Flat ${activeFlat.flatNo}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Only you (Flat Owner) can approve or reject this request.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: () => FlatMembersBottomSheet.show(context, activeFlat),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Review', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
   }
