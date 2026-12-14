@@ -63,7 +63,7 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Flat ${activeFlat.flatNo}',
+                          activeFlat.flatDisplayLabel,
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -771,7 +771,7 @@ class DashboardScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Flat ${flat.flatNo} • ${flat.city}',
+                                    '${flat.flatDisplayLabel} • ${flat.city}',
                                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
                                   ),
                                 ],
@@ -2142,8 +2142,8 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 Text(
                   count == 1
-                      ? '$firstApplicant wants to join Flat ${activeFlat.flatNo}'
-                      : '$count Join Requests for Flat ${activeFlat.flatNo}',
+                      ? '$firstApplicant wants to join ${activeFlat.flatDisplayLabel}'
+                      : '$count Join Requests for ${activeFlat.flatDisplayLabel}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,

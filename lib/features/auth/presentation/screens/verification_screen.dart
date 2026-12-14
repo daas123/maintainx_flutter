@@ -285,7 +285,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Flat ${f.flatNo} • ${f.city}',
+                                '${f.flatDisplayLabel} • ${f.city}',
                                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                               ),
                               if (isPending) ...[

@@ -246,6 +246,10 @@ class OutstandingDetail {
 class UserFlat {
   final String? flatId;
   final String flatNo;
+  final String wing;
+  final int? floor;
+  final String? floorName;
+  final String unitType;
   final String buildingName;
   final String buildingCode;
   final String city;
@@ -270,9 +274,18 @@ class UserFlat {
   final List<OutstandingDetail> outstandingDetails;
   final List<MaintenanceTicket> tickets;
 
+  String get flatDisplayLabel =>
+      wing.trim().isNotEmpty && wing.trim().toLowerCase() != 'main'
+          ? 'Flat $flatNo • Wing $wing'
+          : 'Flat $flatNo';
+
   UserFlat({
     this.flatId,
     required this.flatNo,
+    this.wing = 'Main',
+    this.floor,
+    this.floorName,
+    this.unitType = 'FLAT',
     required this.buildingName,
     required this.buildingCode,
     required this.city,
@@ -301,6 +314,10 @@ class UserFlat {
   UserFlat copyWith({
     String? flatId,
     String? flatNo,
+    String? wing,
+    int? floor,
+    String? floorName,
+    String? unitType,
     String? buildingName,
     String? buildingCode,
     String? city,
@@ -328,6 +345,10 @@ class UserFlat {
     return UserFlat(
       flatId: flatId ?? this.flatId,
       flatNo: flatNo ?? this.flatNo,
+      wing: wing ?? this.wing,
+      floor: floor ?? this.floor,
+      floorName: floorName ?? this.floorName,
+      unitType: unitType ?? this.unitType,
       buildingName: buildingName ?? this.buildingName,
       buildingCode: buildingCode ?? this.buildingCode,
       city: city ?? this.city,

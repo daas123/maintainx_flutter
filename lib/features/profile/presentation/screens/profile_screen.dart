@@ -533,7 +533,7 @@ class ProfileScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        'Flat ${flat.flatNo} • ${flat.city}',
+                                        '${flat.flatDisplayLabel} • ${flat.city}',
                                         style: const TextStyle(
                                           color: AppColors.textSecondary,
                                           fontSize: 12,

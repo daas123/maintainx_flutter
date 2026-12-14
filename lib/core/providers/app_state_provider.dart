@@ -89,6 +89,10 @@ class AppStateProvider extends ChangeNotifier {
   String get lastJoinFlatMessage => _lastJoinFlatMessage;
   String _lastJoinApprovalTarget = 'BUILDING_ADMIN';
   String get lastJoinApprovalTarget => _lastJoinApprovalTarget;
+  String _lastJoinApprovalStatus = 'PENDING';
+  String get lastJoinApprovalStatus => _lastJoinApprovalStatus;
+  String? _lastJoinedFlatId;
+  String? get lastJoinedFlatId => _lastJoinedFlatId;
 
   List<dynamic> flatPendingRequestsForFlat(String? flatId) {
     if (flatId == null || flatId.isEmpty) return const [];
@@ -480,6 +484,10 @@ class AppStateProvider extends ChangeNotifier {
             UserFlat(
               flatId: f['flatId']?.toString(),
               flatNo: f['flatNo'] ?? 'N/A',
+              wing: f['wing']?.toString() ?? 'Main',
+              floor: f['floor'] != null ? int.tryParse(f['floor'].toString()) : null,
+              floorName: f['floorName']?.toString(),
+              unitType: f['unitType']?.toString() ?? 'FLAT',
               buildingName: f['buildingName'] ?? 'Unknown Building',
               buildingCode: f['buildingCode'] ?? '',
               city: f['city'] ?? '',
@@ -507,14 +515,18 @@ class AppStateProvider extends ChangeNotifier {
           );
         }
 
-        // Find active flat index
-        _activeFlatIndex = 0;
+        // Find active approved flat index inside _flats
+        int resolvedIdx = -1;
         for (int i = 0; i < flatsJson.length; i++) {
-          if (flatsJson[i]['isActive'] == true) {
-            _activeFlatIndex = i;
+          if (flatsJson[i]['isActive'] == true && _flats[i].approvalStatus == 'APPROVED') {
+            resolvedIdx = i;
             break;
           }
         }
+        if (resolvedIdx == -1) {
+          resolvedIdx = _flats.indexWhere((f) => f.approvalStatus == 'APPROVED');
+        }
+        _activeFlatIndex = resolvedIdx >= 0 ? resolvedIdx : 0;
 
         // Trigger real database fetches immediately
         fetchDashboard();
@@ -1298,27 +1310,61 @@ class AppStateProvider extends ChangeNotifier {
         tickets: const [],
       );
     }
-    // Try to find the active approved flat
+    if (_activeFlatIndex >= 0 &&
+        _activeFlatIndex < _flats.length &&
+        _flats[_activeFlatIndex].approvalStatus == 'APPROVED') {
+      return _flats[_activeFlatIndex];
+    }
     final approvedFlats = _flats.where((f) => f.approvalStatus == 'APPROVED').toList();
     if (approvedFlats.isEmpty) {
       return _flats.first; // Fallback to first request (even if pending)
     }
-    if (_activeFlatIndex < approvedFlats.length) {
-      return approvedFlats[_activeFlatIndex];
-    }
     return approvedFlats.first;
   }
 
-  Future<bool> requestJoinFlat(String buildingCode, String flatNo, String wing, String ownerName) async {
+  Future<Map<String, dynamic>?> fetchSocietyArchitecture(int societyId) async {
+    try {
+      final response = await _authService.getSocietyArchitecture(societyId);
+      if (response.data != null && response.data['success'] == true) {
+        final data = response.data['data'];
+        if (data is Map) {
+          return Map<String, dynamic>.from(data);
+        }
+      }
+    } catch (e) {
+      print('[FETCH SOCIETY ARCHITECTURE ERROR] $e');
+    }
+    return null;
+  }
+
+  Future<bool> requestJoinFlat({
+    required String flatId,
+    String? buildingCode,
+    String? preferredApprovalTarget,
+  }) async {
     _lastJoinFlatMessage = '';
     _lastJoinApprovalTarget = 'BUILDING_ADMIN';
+    _lastJoinApprovalStatus = 'PENDING';
+    _lastJoinedFlatId = null;
     try {
-      final response = await _authService.joinFlat(buildingCode, flatNo, wing, ownerName);
+      final response = await _authService.joinFlat(
+        flatId: flatId,
+        buildingCode: buildingCode,
+        preferredApprovalTarget: preferredApprovalTarget,
+      );
       if (response.data != null && response.data['success'] == true) {
         _lastJoinFlatMessage = response.data['message']?.toString() ?? '';
         final resData = response.data['data'];
-        if (resData is Map && resData['approvalTarget'] != null) {
-          _lastJoinApprovalTarget = resData['approvalTarget'].toString();
+        if (resData is Map) {
+          if (resData['approvalTarget'] != null) {
+            _lastJoinApprovalTarget = resData['approvalTarget'].toString();
+          }
+          if (resData['approvalStatus'] != null) {
+            _lastJoinApprovalStatus = resData['approvalStatus'].toString();
+          }
+          if (resData['flatId'] != null) {
+            _lastJoinedFlatId = resData['flatId'].toString();
+          }
         }
         await fetchFlats();
         notifyListeners();
@@ -1943,6 +1989,9 @@ class AppStateProvider extends ChangeNotifier {
   // Switching Flats
   Future<void> switchActiveFlat(int index) async {
     if (index >= 0 && index < _flats.length) {
+      if (_flats[index].approvalStatus != 'APPROVED') {
+        return;
+      }
       _activeFlatIndex = index;
       notifyListeners();
 

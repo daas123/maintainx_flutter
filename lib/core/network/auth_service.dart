@@ -32,12 +32,20 @@ class AuthService {
     return await _api.post('${ApiEndpoints.switchFlat}/$flatId');
   }
 
-  Future<Response> joinFlat(String buildingCode, String flatNumber, String wing, String ownerName) async {
+  Future<Response> getSocietyArchitecture(int societyId) async {
+    return await _api.get('/societies/$societyId/architecture');
+  }
+
+  Future<Response> joinFlat({
+    required String flatId,
+    String? buildingCode,
+    String? preferredApprovalTarget,
+  }) async {
     return await _api.post(ApiEndpoints.addFlat, data: {
-      'buildingCode': buildingCode,
-      'flatNumber': flatNumber,
-      'wing': wing,
-      'ownerName': ownerName,
+      'flatId': flatId,
+      if (buildingCode != null && buildingCode.isNotEmpty) 'buildingCode': buildingCode,
+      if (preferredApprovalTarget != null && preferredApprovalTarget.isNotEmpty)
+        'preferredApprovalTarget': preferredApprovalTarget,
     });
   }
 

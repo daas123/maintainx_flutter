@@ -85,8 +85,8 @@ class AppRouter {
           final extra = state.extra as Map<String, dynamic>;
           return JoinFlatScreen(
             societyId: extra['societyId'] as int,
-            buildingName: extra['buildingName'] as String,
-            buildingCode: extra['buildingCode'] as String,
+            buildingName: extra['buildingName']?.toString() ?? 'Building',
+            buildingCode: extra['buildingCode']?.toString() ?? '',
           );
         },
       ),
