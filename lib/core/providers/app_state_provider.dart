@@ -54,6 +54,20 @@ class AppStateProvider extends ChangeNotifier {
   List<ExpenseItem> get expenses => _expenses;
   bool _isExpensesLoading = false;
   bool get isExpensesLoading => _isExpensesLoading;
+  int? _selectedExpenseMonth;
+  int? get selectedExpenseMonth => _selectedExpenseMonth;
+  int? _selectedExpenseYear;
+  int? get selectedExpenseYear => _selectedExpenseYear;
+  String _expenseFilterPeriod = '';
+  String get expenseFilterPeriod => _expenseFilterPeriod;
+  String _expenseComparisonText = '';
+  String get expenseComparisonText => _expenseComparisonText;
+  List<Map<String, dynamic>> _expenseBreakdown = [];
+  List<Map<String, dynamic>> get expenseBreakdown => _expenseBreakdown;
+  List<String> _availableExpenseMonths = [];
+  List<String> get availableExpenseMonths => _availableExpenseMonths;
+  List<int> _availableExpenseYears = [];
+  List<int> get availableExpenseYears => _availableExpenseYears;
 
   List<OutstandingDetail> _bills = [];
   List<OutstandingDetail> get bills => _bills;
@@ -620,12 +634,89 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchExpenses() async {
+  String _formatExpenseFilterPeriod(int? month, int? year) {
+    if (month != null && month >= 1 && month <= 12 && year != null) {
+      return '${BillingFormatters.shortMonthNames[month - 1]} $year';
+    }
+    if (year != null) {
+      return '$year';
+    }
+    final now = DateTime.now();
+    return '${BillingFormatters.shortMonthNames[now.month - 1]} ${now.year}';
+  }
+
+  void _syncExpensePeriodFromLabel(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return;
+    final parts = trimmed.split(' ');
+    if (parts.length == 2) {
+      final mIdx = BillingFormatters.shortMonthNames.indexOf(parts[0]);
+      final y = int.tryParse(parts[1]);
+      if (mIdx != -1 && y != null) {
+        _selectedExpenseMonth = mIdx + 1;
+        _selectedExpenseYear = y;
+        return;
+      }
+    }
+    final yOnly = int.tryParse(trimmed);
+    if (yOnly != null) {
+      _selectedExpenseMonth = null;
+      _selectedExpenseYear = yOnly;
+    }
+  }
+
+  void _resetExpenseFilterState() {
+    _selectedExpenseMonth = null;
+    _selectedExpenseYear = null;
+    _expenseFilterPeriod = '';
+    _expenseComparisonText = '';
+    _expenseBreakdown = [];
+    _availableExpenseMonths = [];
+    _availableExpenseYears = [];
+  }
+
+  Future<void> fetchExpenses({int? month, int? year, bool clearMonth = false}) async {
+    if (clearMonth) {
+      _selectedExpenseMonth = null;
+      _selectedExpenseYear = year;
+      _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+    } else if (month != null || year != null) {
+      _selectedExpenseMonth = month;
+      _selectedExpenseYear = year;
+      _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+    }
+
     _isExpensesLoading = true;
     notifyListeners();
     try {
-      final response = await _expenseService.getExpenses();
+      final response = await _expenseService.getExpenses(
+        month: _selectedExpenseMonth,
+        year: _selectedExpenseYear,
+      );
       if (response.data != null && response.data['success'] == true) {
+        final metadata = response.data['metadata'];
+        if (metadata is Map) {
+          final periodFromApi = metadata['filterPeriod']?.toString().trim() ?? '';
+          if (periodFromApi.isNotEmpty) {
+            _expenseFilterPeriod = periodFromApi;
+            if (_selectedExpenseMonth == null && _selectedExpenseYear == null) {
+              _syncExpensePeriodFromLabel(periodFromApi);
+            }
+          } else {
+            _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+          }
+          _expenseComparisonText = metadata['comparisonText']?.toString() ?? '';
+          _expenseBreakdown = (metadata['breakdown'] as List<dynamic>? ?? [])
+              .whereType<Map>()
+              .map((b) => Map<String, dynamic>.from(b))
+              .toList();
+        }
+        _availableExpenseMonths = List<String>.from(response.data['availableMonths'] ?? []);
+        _availableExpenseYears = (response.data['availableYears'] as List<dynamic>? ?? [])
+            .map((y) => int.tryParse(y.toString()))
+            .whereType<int>()
+            .toList();
+
         final List<dynamic> data = response.data['data'] ?? [];
         _expenses = data.map((e) {
           IconData icon = Icons.bolt;
@@ -639,15 +730,20 @@ class AppStateProvider extends ChangeNotifier {
           final amt = _parseFloat(e['rawAmount'] ?? e['amount']) ?? 0.0;
           final formattedAmt = BillingFormatters.formatRupees(amt);
 
-          String dateStr = 'Paid';
-          final mInt = e['month'] ?? 10;
-          final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          dateStr = 'Paid on ${months[mInt - 1]} ${e['year'] ?? 2023}';
+          final mRaw = int.tryParse(e['month']?.toString() ?? '') ?? 10;
+          final mInt = mRaw.clamp(1, 12);
+          final months = BillingFormatters.shortMonthNames;
+          final dateStr = 'Paid on ${months[mInt - 1]} ${e['year'] ?? 2023}';
+
+          final rawTitle = e['title']?.toString().trim() ?? '';
+          final title = rawTitle.isNotEmpty ? rawTitle : '${e['category'] ?? 'Society'} Expense';
 
           return ExpenseItem(
             icon: icon,
-            title: '${e['category'] ?? 'Society'} Expense',
-            subtitle: e['description'] ?? 'Routine building charge',
+            title: title,
+            subtitle: e['description']?.toString().isNotEmpty == true
+                ? e['description'].toString()
+                : (e['subtitle']?.toString() ?? 'Routine building charge'),
             amount: formattedAmt,
             date: dateStr,
           );
@@ -1020,6 +1116,7 @@ class AppStateProvider extends ChangeNotifier {
     _adminCommitteeSummary = null;
     _adminBillingMeta = null;
     _lastBillActionMessage = '';
+    _resetExpenseFilterState();
     _initializeDefaultFlats();
     _initializeDefaultAdminFlats();
     notifyListeners();
@@ -1837,6 +1934,7 @@ class AppStateProvider extends ChangeNotifier {
               }
             }
             // Re-fetch all dynamic data for the newly active flat
+            _resetExpenseFilterState();
             fetchDashboard();
             fetchRules();
             fetchNotices();

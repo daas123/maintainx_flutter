@@ -20,6 +20,7 @@ import 'package:maintain_x/features/billing/presentation/screens/flat_detail_scr
 import 'package:maintain_x/features/billing/presentation/screens/bill_detail_screen.dart';
 import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/features/expenses/presentation/screens/expense_detail_screen.dart';
+import 'package:maintain_x/features/expenses/presentation/screens/expense_filter_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notice_detail_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/create_notice_screen.dart';
 import 'package:maintain_x/features/committee/presentation/screens/committee_screen.dart';
@@ -144,6 +145,10 @@ class AppRouter {
             flat: extra['flat'] as UserFlat,
           );
         },
+      ),
+      GoRoute(
+        path: '/expenses/filter',
+        builder: (context, state) => const ExpenseFilterScreen(),
       ),
       GoRoute(
         path: '/expense/:title',

@@ -4,8 +4,14 @@ import 'api_service.dart';
 class ExpenseService {
   final ApiService _api = ApiService();
 
-  Future<Response> getExpenses() async {
-    return await _api.get('/expenses');
+  Future<Response> getExpenses({int? month, int? year}) async {
+    final queryParameters = <String, dynamic>{};
+    if (month != null) queryParameters['month'] = month;
+    if (year != null) queryParameters['year'] = year;
+    return await _api.get(
+      '/expenses',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    );
   }
 
   Future<Response> getExpenseSummary() async {
