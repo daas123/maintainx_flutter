@@ -96,7 +96,6 @@ class AppStateProvider extends ChangeNotifier {
         .where((r) => r['flatId']?.toString() == flatId || r['flat']?['id']?.toString() == flatId)
         .toList();
   }
-  bool get isPendingRequestsLoading => _isPendingRequestsLoading;
 
   List<dynamic> _adminBills = [];
   List<dynamic> get adminBills => _adminBills;

@@ -8,6 +8,7 @@ import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bot
 import 'package:maintain_x/features/auth/presentation/screens/verification_screen.dart';
 import 'package:maintain_x/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:maintain_x/features/profile/presentation/screens/profile_screen.dart';
+import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 Widget _wrapApp(Widget child, AppStateProvider provider) {
