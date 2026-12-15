@@ -40,6 +40,7 @@ class AppStateProvider extends ChangeNotifier {
   List<String> _rules = [];
   List<String> get rules => _rules;
   List<dynamic> _rawRules = [];
+  List<dynamic> get rawRules => _rawRules;
   bool _isRulesLoading = false;
   bool get isRulesLoading => _isRulesLoading;
 

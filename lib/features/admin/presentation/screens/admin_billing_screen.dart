@@ -1271,14 +1271,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    ).whenComplete(() {
-      baseCtrl.dispose();
-      fineCtrl.dispose();
-      fineReasonCtrl.dispose();
-      deductionCtrl.dispose();
-      deductionReasonCtrl.dispose();
-      lateFeeCtrl.dispose();
-    });
+    );
   }
 
   void _showAllAuditLogsBottomSheet() {
@@ -1485,14 +1478,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    ).whenComplete(() {
-      baseCtrl.dispose();
-      fineCtrl.dispose();
-      fineReasonCtrl.dispose();
-      deductionCtrl.dispose();
-      deductionReasonCtrl.dispose();
-      lateFeeCtrl.dispose();
-    });
+    );
   }
 
   void _copyWhatsAppReminder(dynamic bill) {
