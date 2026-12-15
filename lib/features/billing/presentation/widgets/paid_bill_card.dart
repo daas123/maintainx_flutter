@@ -25,17 +25,10 @@ class PaidBillCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border, width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.textPrimary.withValues(alpha: 0.02),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(color: AppColors.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -49,9 +42,9 @@ class PaidBillCard extends StatelessWidget {
                       color: AppColors.successLight,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.check_rounded, color: AppColors.success, size: 22),
+                    child: const Icon(Icons.check_rounded, color: AppColors.success, size: 18),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,44 +52,44 @@ class PaidBillCard extends StatelessWidget {
                         Text(
                           payment.month,
                           style: const TextStyle(
-                            fontSize: 17.5,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
+                          spacing: 6,
+                          runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: AppColors.successLight,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: const Text(
                                 'PAID',
                                 style: TextStyle(
                                   color: AppColors.success,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: AppColors.background,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(6),
                                 border: Border.all(color: AppColors.border),
                               ),
                               child: Text(
                                 methodLabel,
                                 style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -110,8 +103,8 @@ class PaidBillCard extends StatelessWidget {
                   Text(
                     payment.amount,
                     style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.bold,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -131,7 +124,7 @@ class PaidBillCard extends StatelessWidget {
                               ? 'Paid on $friendlyPaidDate'
                               : (payment.paidDate.isNotEmpty ? payment.paidDate : 'Settled'),
                           style: const TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 12,
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
@@ -143,7 +136,7 @@ class PaidBillCard extends StatelessWidget {
                                 ? 'Bill #${payment.billNo}'
                                 : 'Receipt #${payment.receiptNo}',
                             style: const TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 11.5,
                               color: AppColors.textSecondary,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -153,21 +146,21 @@ class PaidBillCard extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.primaryLight.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.receipt_long_rounded, color: AppColors.primary, size: 17),
-                        SizedBox(width: 6),
+                        Icon(Icons.receipt_long_rounded, color: AppColors.primary, size: 15),
+                        SizedBox(width: 5),
                         Text(
                           'View Receipt',
                           style: TextStyle(
                             color: AppColors.primary,
-                            fontSize: 13.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

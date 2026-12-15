@@ -184,11 +184,14 @@ class _BillingScreenState extends State<BillingScreen> {
     final int pendingCount = allPending.length;
     final int paidCount = activeFlat.paymentHistory.length;
 
-    return Scaffold(
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        toolbarHeight: 78,
+        toolbarHeight: 80,
         title: Row(
           children: [
             Container(
@@ -208,17 +211,15 @@ class _BillingScreenState extends State<BillingScreen> {
                     activeFlat.buildingName,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          fontSize: 17,
                         ),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     'Flat ${activeFlat.flatNo}${activeFlat.city.isNotEmpty ? " • ${activeFlat.city}" : ""}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.textSecondary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
                         ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -226,18 +227,26 @@ class _BillingScreenState extends State<BillingScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Refresh Bills',
-            onPressed: stateProvider.isBillsLoading ? null : () => stateProvider.fetchBills(),
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary, size: 24),
+          GestureDetector(
+            onTap: stateProvider.isBillsLoading ? null : () => stateProvider.fetchBills(),
+            child: Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary, size: 20),
+            ),
           ),
-          const SizedBox(width: 4),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () => stateProvider.fetchBills(),
         color: AppColors.primary,
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -255,7 +264,7 @@ class _BillingScreenState extends State<BillingScreen> {
               const Text(
                 'Maintenance Dues',
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: 22,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
@@ -265,8 +274,8 @@ class _BillingScreenState extends State<BillingScreen> {
                 'Check your current month bill, older pending bills, and past payment receipts clearly in one place.',
                 style: TextStyle(
                   color: AppColors.textSecondary,
-                  fontSize: 14,
-                  height: 1.45,
+                  fontSize: 13,
+                  height: 1.4,
                 ),
               ),
               const SizedBox(height: 20),
@@ -395,19 +404,19 @@ class _BillingScreenState extends State<BillingScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border, width: 1.2),
+                    border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.search_rounded, color: AppColors.textSecondary, size: 22),
-                      const SizedBox(width: 10),
+                      const Icon(Icons.search_rounded, color: AppColors.textTertiary, size: 20),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _searchController,
-                          style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
+                          style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
                           decoration: const InputDecoration(
                             hintText: 'Search old bills by month, year, or amount...',
-                            hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 14),
+                            hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 13),
                             border: InputBorder.none,
                           ),
                           onChanged: (val) {
@@ -418,15 +427,14 @@ class _BillingScreenState extends State<BillingScreen> {
                         ),
                       ),
                       if (_searchQuery.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Clear search',
-                          onPressed: () {
+                        GestureDetector(
+                          onTap: () {
                             _searchController.clear();
                             setState(() {
                               _searchQuery = '';
                             });
                           },
-                          icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 22),
+                          child: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 18),
                         ),
                     ],
                   ),
@@ -436,7 +444,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 // Year Filter Chips
                 if (availableYears.length > 1) ...[
                   SizedBox(
-                    height: 44,
+                    height: 38,
                     child: ListView.builder(
                       scrollDirection: Axis.horizontal,
                       itemCount: availableYears.length,
@@ -444,34 +452,33 @@ class _BillingScreenState extends State<BillingScreen> {
                         final year = availableYears[index];
                         final isSelected = _selectedYear == year;
                         return Padding(
-                          padding: const EdgeInsets.only(right: 10),
+                          padding: const EdgeInsets.only(right: 8),
                           child: InkWell(
                             onTap: () => setState(() => _selectedYear = year),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                               decoration: BoxDecoration(
-                                color: isSelected ? AppColors.primary : Colors.white,
-                                borderRadius: BorderRadius.circular(14),
+                                color: isSelected ? AppColors.primaryLight : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: isSelected ? AppColors.primary : AppColors.border,
-                                  width: 1.2,
                                 ),
                               ),
                               child: Row(
                                 children: [
                                   Icon(
                                     year == 'All' ? Icons.folder_open_rounded : Icons.folder_rounded,
-                                    size: 17,
-                                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                                    size: 14,
+                                    color: isSelected ? AppColors.primary : AppColors.textSecondary,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     year == 'All' ? 'All Years' : year,
                                     style: TextStyle(
-                                      fontSize: 13.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold,
-                                      color: isSelected ? Colors.white : AppColors.textPrimary,
+                                      color: isSelected ? AppColors.primary : AppColors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -530,17 +537,18 @@ class _BillingScreenState extends State<BillingScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
   Widget _buildFilterBar(int pendingCount, int paidCount) {
     final totalCount = pendingCount + paidCount;
     return Container(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: [
@@ -580,43 +588,43 @@ class _BillingScreenState extends State<BillingScreen> {
         Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(10)),
-              child: Icon(icon, color: iconColor, size: 20),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+              child: Icon(icon, color: iconColor, size: 16),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 18.5,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: badgeBg,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 badgeText,
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
                   color: badgeColor,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           subtitle,
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 12,
             color: AppColors.textSecondary,
             height: 1.35,
           ),
@@ -639,7 +647,7 @@ class _BillingScreenState extends State<BillingScreen> {
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -647,14 +655,14 @@ class _BillingScreenState extends State<BillingScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(icon, color: iconColor, size: 28),
+            child: Icon(icon, color: iconColor, size: 26),
           ),
           const SizedBox(height: 14),
           Text(
             title,
             style: const TextStyle(
               fontWeight: FontWeight.bold,
-              fontSize: 17,
+              fontSize: 15,
               color: AppColors.textPrimary,
             ),
           ),
@@ -664,7 +672,7 @@ class _BillingScreenState extends State<BillingScreen> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 14,
+              fontSize: 12.5,
               height: 1.4,
             ),
           ),
@@ -675,10 +683,10 @@ class _BillingScreenState extends State<BillingScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              child: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             ),
           ],
         ],
@@ -703,18 +711,18 @@ class _FilterTabButton extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 44,
+          height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: isSelected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 12.5,
               fontWeight: FontWeight.bold,
               color: isSelected ? Colors.white : AppColors.textSecondary,
             ),

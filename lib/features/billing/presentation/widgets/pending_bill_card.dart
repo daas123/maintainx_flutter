@@ -48,24 +48,13 @@ class _PendingBillCardState extends State<PendingBillCard> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isOverdue ? AppColors.error.withValues(alpha: 0.35) : AppColors.border,
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Highlight Bar
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -81,7 +70,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                       child: Icon(
                         isOverdue ? Icons.warning_amber_rounded : Icons.receipt_long_rounded,
                         color: accentColor,
-                        size: 22,
+                        size: 18,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -92,29 +81,29 @@ class _PendingBillCardState extends State<PendingBillCard> {
                           Text(
                             detail.month,
                             style: const TextStyle(
-                              fontSize: 18,
+                              fontSize: 15,
                               fontWeight: FontWeight.bold,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
+                            spacing: 6,
+                            runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: badgeBg,
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   statusText,
                                   style: TextStyle(
                                     color: accentColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
@@ -122,9 +111,9 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 Text(
                                   'Bill #${detail.billNo}',
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 11.5,
                                     color: AppColors.textSecondary,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                             ],
@@ -136,8 +125,8 @@ class _PendingBillCardState extends State<PendingBillCard> {
                     Text(
                       detail.amount,
                       style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.bold,
                         color: isOverdue ? AppColors.error : AppColors.textPrimary,
                       ),
                     ),
@@ -156,7 +145,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                       children: [
                         Icon(
                           Icons.event_rounded,
-                          size: 17,
+                          size: 15,
                           color: isOverdue ? AppColors.error : AppColors.textSecondary,
                         ),
                         const SizedBox(width: 8),
@@ -166,9 +155,9 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 ? 'Was due on $friendlyDueDate'
                                 : 'Due date: $friendlyDueDate',
                             style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: isOverdue ? AppColors.error : AppColors.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: isOverdue ? AppColors.error : AppColors.textSecondary,
                             ),
                           ),
                         ),
@@ -184,15 +173,15 @@ class _PendingBillCardState extends State<PendingBillCard> {
                   onTap: () => setState(() => _isExpanded = !_isExpanded),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
-                      color: AppColors.background.withValues(alpha: 0.7),
+                      color: AppColors.background,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.list_alt_rounded, size: 18, color: AppColors.primary),
+                        const Icon(Icons.list_alt_rounded, size: 16, color: AppColors.primary),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -200,7 +189,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 ? 'Hide Bill Charges Breakdown'
                                 : 'See What\'s Included (${items.length} items)',
                             style: const TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: AppColors.primary,
                             ),
@@ -209,7 +198,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                         Icon(
                           _isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
                           color: AppColors.primary,
-                          size: 22,
+                          size: 18,
                         ),
                       ],
                     ),
@@ -217,26 +206,26 @@ class _PendingBillCardState extends State<PendingBillCard> {
                 ),
 
                 if (_isExpanded) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.background,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         ...items.map((it) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.symmetric(vertical: 2.5),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     '${it.sr}. ',
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.textSecondary,
                                     ),
@@ -245,8 +234,8 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                     child: Text(
                                       it.particulars,
                                       style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.textPrimary,
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
                                         height: 1.3,
                                       ),
                                     ),
@@ -255,15 +244,15 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                   Text(
                                     BillingFormatters.formatRupees(it.amount),
                                     style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
                                       color: AppColors.textPrimary,
                                     ),
                                   ),
                                 ],
                               ),
                             )),
-                        const Divider(height: 16),
+                        const Divider(height: 14),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -271,7 +260,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                               child: Text(
                                 'Monthly Maintenance Total',
                                 style: TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.textPrimary,
                                 ),
@@ -281,7 +270,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                             Text(
                               BillingFormatters.formatRupees(base),
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                               ),
@@ -298,7 +287,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                   child: Text(
                                     'Late Fee / Interest',
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.warning,
                                     ),
@@ -308,7 +297,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 Text(
                                   '+ ${BillingFormatters.formatRupees(detail.lateFee)}',
                                   style: const TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.warning,
                                   ),
@@ -326,7 +315,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                   child: Text(
                                     'Advance / Discount${detail.deductionReason.isNotEmpty ? " (${detail.deductionReason})" : ""}',
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.success,
                                     ),
@@ -335,7 +324,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 Text(
                                   '- ${BillingFormatters.formatRupees(detail.deductionAmount)}',
                                   style: const TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.success,
                                   ),
@@ -348,13 +337,13 @@ class _PendingBillCardState extends State<PendingBillCard> {
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(
                               children: [
-                                const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
+                                const Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.error),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     'Fine: ${detail.fineReason.isNotEmpty ? detail.fineReason : "Society Penalty"}',
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.error,
                                     ),
@@ -363,7 +352,7 @@ class _PendingBillCardState extends State<PendingBillCard> {
                                 Text(
                                   '+ ${BillingFormatters.formatRupees(detail.fineAmount)}',
                                   style: const TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.error,
                                   ),
@@ -376,30 +365,27 @@ class _PendingBillCardState extends State<PendingBillCard> {
                   ),
                 ],
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
                 // Clear Action Buttons
                 Row(
                   children: [
                     Expanded(
                       flex: 3,
-                      child: SizedBox(
-                        height: 46,
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onViewBill,
-                          icon: const Icon(Icons.visibility_outlined, size: 18),
-                          label: const Text(
-                            'View Official Bill Format',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary, width: 1.3),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
+                      child: OutlinedButton.icon(
+                        onPressed: widget.onViewBill,
+                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        label: const Text(
+                          'View Official Bill Format',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                     ),
@@ -407,18 +393,18 @@ class _PendingBillCardState extends State<PendingBillCard> {
                     Flexible(
                       flex: 2,
                       child: SizedBox(
-                        height: 46,
+                        width: double.infinity,
                         child: ElevatedButton(
                           onPressed: widget.onPayBill,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: isOverdue ? AppColors.error : AppColors.primary,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           child: Text(
                             'Pay ${detail.amount}',
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

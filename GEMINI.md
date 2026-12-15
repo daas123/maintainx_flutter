@@ -39,17 +39,18 @@ flutter test test/admin_features_test.dart test/full_interactive_ui_audit_test.d
 - `test/full_interactive_ui_audit_test.dart`, `test/auth_flow_test.dart`, `test/recurring_events_ui_test.dart`, `test/models_test.dart`, `test/statutory_bill_screen_test.dart`.
 
 ## 5. Changelog (Recent)
+- **2026-12-13:** Aligned Resident Billing tab (`BillingScreen`, `BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`) typography, weights, borders, and spacing with the rest of the app (`AppTheme`, `DashboardScreen`, `ExpensesScreen`), and updated iOS bundle identifier to `com.maintain.maintainx` (`project.pbxproj`, `Info.plist`).
 - **2026-12-09:** Redesigned & refactored resident billing (`BillingScreen`, `BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`, `BillingFormatters`, `BillDetailScreen`, `PaymentScreen`, `DashboardScreen`) for senior-friendly readability: split **Total Pending** into **Previous Pending (Overdue)** vs **Current Month**, added **All / Pending / Old Bills** filter bar, per-bill **Pay** buttons, accurate unpaid bill status stamps (`PAYMENT PENDING` / `OVERDUE — UNPAID`), and fixed `AppStateProvider.fetchBills()` crash on `/bills/my` integer `month` / decimal string fields + merged `/payments/my` (`limit: 100`) and `PAID` bills so 2023–2026 history renders completely. Added `test/billing_screen_test.dart` and updated `test/models_test.dart`.
 - **2026-12-08:** Wrapped `SwitchListTile` / `ListTile` cards in dedicated `Material` widgets (`AdminExpensesScreen`, `SearchSocietyScreen`) to fix Flutter 3.50+ `ListTile` inside `DecoratedBox` assertions, and updated `test/full_interactive_ui_audit_test.dart` to scroll `SwitchListTile` and close button into view on phone viewport.
 - **2026-12-05:** Isolated Resident View from all admin creation/billing controls (`ExpensesScreen`, `BillingScreen`, `RulesScreen`, `NoticesScreen`, `MainLayout`, `AdminDashboardScreen` avatar tap); simplified `AdminBillingScreen` & `Generate Bills` dialog for elderly Secretary/Chairman with registration-month bounds and already-generated month locking; added `resident_view_isolation_test.dart`.
 
 ## 6. Cross-Machine Handoff (Cloud Shell <-> Home Local Machine)
-- **Last Session:** `2026-12-09` from **Cloud Shell**
+- **Last Session:** `2026-12-13` from **Home Local Machine**
 - **Live iPhone / Web Preview:** `https://daas123.github.io/maintainx_flutter/` (auto-deployed via `.github/workflows/web-preview.yml` on push to `main`)
 - **Backend API:** `https://maintainx-nodejs.onrender.com/api`
 - **What Happened:**
-  - Redesigned resident billing UI for senior/elderly clarity (`BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`, `BillingFormatters`) and fixed `AppStateProvider.fetchBills()` `/bills/my` deserialization crash + `PaymentService.getMyPayments(limit: 100)` + `BillDetailScreen` unpaid status stamp + `DashboardScreen` dynamic dues breakdown.
-  - Added `test/billing_screen_test.dart` and `/bills/my` deserialization tests in `test/models_test.dart`.
+  - Pulled `6c4a364..da906d5` and aligned Resident Billing tab (`BillingScreen`, `BillingSummaryCard`, `PendingBillCard`, `PaidBillCard`) fonts, weights, borders, and spacing with `DashboardScreen` / `ExpensesScreen` / `AppTheme`.
+  - Verified with `flutter analyze` and `flutter test test/billing_screen_test.dart test/full_interactive_ui_audit_test.dart test/resident_view_isolation_test.dart` (18/18 passing).
 - **Next / Open Items:**
   - Verify `Flutter Web Preview Deploy` CI passes and test live `al meena apt` (`S-701`) billing view on web preview.
   - Run a final native iOS/Android build check before app-store release.
