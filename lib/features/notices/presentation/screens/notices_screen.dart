@@ -48,6 +48,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
             child: Row(
               children: [
                 _buildFilterChip('All'),
+                _buildFilterChip('Notice'),
                 _buildFilterChip('Urgent'),
                 _buildFilterChip('Maintenance'),
                 _buildFilterChip('Event'),

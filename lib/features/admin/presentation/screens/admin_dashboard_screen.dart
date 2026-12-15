@@ -47,12 +47,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final double totalCollected = summary != null ? (summary['collectedAmount']?.toDouble() ?? 0.0) : 0.0;
     final double collectionProgress = totalBilled > 0 ? (totalCollected / totalBilled) : 0.0;
 
-    final int defaultersCount = stateProvider.adminBills.where((b) => b['status'] == 'PENDING' || b['status'] == 'OVERDUE').map((b) => b['flatId']).toSet().length;
+    final int defaultersCount = stateProvider.adminBills
+        .where((b) {
+          final st = (b['status'] ?? '').toString().toUpperCase();
+          return st == 'PENDING' || st == 'OVERDUE';
+        })
+        .map((b) => b['flatId'])
+        .toSet()
+        .length;
 
     final double pendingAmount = totalBilled > 0
         ? ((totalBilled - totalCollected) > 0 ? (totalBilled - totalCollected) : 0.0)
         : stateProvider.adminBills
-            .where((b) => b['status'] == 'PENDING' || b['status'] == 'OVERDUE')
+            .where((b) {
+              final st = (b['status'] ?? '').toString().toUpperCase();
+              return st == 'PENDING' || st == 'OVERDUE';
+            })
             .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
 
     return Scaffold(
@@ -144,6 +154,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                     Text(
                       'Building Administrator Console',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
@@ -258,7 +270,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     child: _buildMetricCard(
                       title: 'Collection Rate',
                       value: '${(collectionProgress * 100).toStringAsFixed(0)}%',
-                      subtitle: '₹${(totalCollected / 1000).toStringAsFixed(1)}k / ₹${(totalBilled / 1000).toStringAsFixed(1)}k',
+                      subtitle: '${_formatCompactRupee(totalCollected)} / ${_formatCompactRupee(totalBilled)}',
                       icon: Icons.currency_rupee,
                       color: AppColors.success,
                       onTap: () {
@@ -479,17 +491,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.textSecondary,
@@ -597,7 +615,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _buildAppRegistrationsSection(BuildContext context, AppStateProvider provider) {
     final int appFlats = provider.appRegisteredFlatsCount;
-    final int totalFlats = provider.adminFlats.isNotEmpty ? provider.adminFlats.length : 8;
+    final int totalFlats = provider.adminFlats.length;
     final int tenantsOnApp = provider.appTenantsCount;
     final int ownersOnApp = provider.appOwnersCount;
     final int preApprovedCount = provider.preApprovedFlatsCount;
@@ -767,7 +785,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             child: Row(
               children: provider.adminFlats.map<Widget>((flat) {
                 final String flatNo = flat['flatNumber']?.toString() ?? 'N/A';
-                final String wing = flat['wing']?.toString() ?? 'A';
+                final String wing = (flat['wing']?.toString().trim().isNotEmpty == true) ? flat['wing'].toString() : 'Main';
                 final String resType = flat['residentType']?.toString().toUpperCase() == 'TENANT' ? 'Tenant' : 'Owner';
                 final bool isTenant = resType == 'Tenant';
                 final bool isApp = flat['isAppRegistered'] == true || flat['registrationSource'] == 'APP_SELF' || flat['owner'] != null;
@@ -839,7 +857,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Flexible(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 140),
                                 child: Text(
                                   name,
                                   style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
@@ -935,18 +954,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   void _showManualRegistrationBottomSheet(BuildContext context, AppStateProvider provider) {
     final flatNoController = TextEditingController();
-    final wingController = TextEditingController(text: 'A');
+    final wingController = TextEditingController(text: 'Main');
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
     final regNoController = TextEditingController();
+    final messenger = ScaffoldMessenger.of(this.context);
     String selectedRole = 'TENANT';
     bool preApprove = true;
+    String? inlineError;
+    bool isSaving = false;
 
     void updateRegNo() {
       final f = flatNoController.text.trim();
       final w = wingController.text.trim();
       if (f.isNotEmpty) {
-        regNoController.text = 'REG-$f-${w.isNotEmpty ? w : 'A'}';
+        regNoController.text = 'REG-$f-${w.isNotEmpty ? w : 'Main'}';
       }
     }
 
@@ -959,7 +981,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       backgroundColor: Colors.transparent,
       builder: (modalCtx) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (sheetCtx, setModalState) {
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
@@ -1127,9 +1149,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: flatNoController,
-                                  keyboardType: TextInputType.number,
+                                  keyboardType: TextInputType.text,
                                   decoration: InputDecoration(
-                                    hintText: 'e.g. 501',
+                                    hintText: 'e.g. 501, G-01',
                                     filled: true,
                                     fillColor: AppColors.background,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1253,57 +1275,81 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const SizedBox(height: 20),
 
+                      if (inlineError != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            inlineError!,
+                            style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                       // Submit Button
                       SizedBox(
                         width: double.infinity,
                         height: 50,
                         child: ElevatedButton(
-                          onPressed: () async {
-                            final flatNo = flatNoController.text.trim();
-                            final wing = wingController.text.trim();
-                            final name = nameController.text.trim();
-                            final phone = phoneController.text.trim();
-                            final regNo = regNoController.text.trim();
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final flatNo = flatNoController.text.trim();
+                                  final rawWing = wingController.text.trim();
+                                  final resolvedWing = rawWing.isNotEmpty ? rawWing : 'Main';
+                                  final name = nameController.text.trim();
+                                  final phone = phoneController.text.trim();
+                                  final regNo = regNoController.text.trim();
 
-                            if (flatNo.isEmpty || name.isEmpty || phone.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Please fill Flat Number, Resident Name, and Mobile Number.'),
-                                  backgroundColor: AppColors.error,
-                                ),
-                              );
-                              return;
-                            }
+                                  if (flatNo.isEmpty || name.isEmpty || phone.isEmpty) {
+                                    setModalState(() => inlineError = 'Please fill Flat Number, Resident Name, and Mobile Number.');
+                                    return;
+                                  }
 
-                            Navigator.pop(modalCtx);
+                                  setModalState(() {
+                                    isSaving = true;
+                                    inlineError = null;
+                                  });
 
-                            await provider.manualRegisterFlat(
-                              flatNumber: flatNo,
-                              wing: wing.isNotEmpty ? wing : 'A',
-                              residentName: name,
-                              phone: phone,
-                              residentType: selectedRole,
-                              registrationNo: regNo.isNotEmpty ? regNo : 'REG-$flatNo-${wing.isNotEmpty ? wing : 'A'}',
-                              preApprove: preApprove,
-                            );
+                                  final ok = await provider.manualRegisterFlat(
+                                    flatNumber: flatNo,
+                                    wing: resolvedWing,
+                                    residentName: name,
+                                    phone: phone,
+                                    residentType: selectedRole,
+                                    registrationNo: regNo.isNotEmpty ? regNo : 'REG-$flatNo-$resolvedWing',
+                                    preApprove: preApprove,
+                                  );
 
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('🎉 Flat $flatNo ($wing) pre-registered for $selectedRole $name! Direct onboarding active.'),
-                                backgroundColor: AppColors.success,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
+                                  if (!modalCtx.mounted) return;
+                                  if (!ok) {
+                                    setModalState(() {
+                                      isSaving = false;
+                                      inlineError = 'Failed to pre-register flat. Please check connection and try again.';
+                                    });
+                                    return;
+                                  }
+
+                                  Navigator.pop(modalCtx);
+                                  if (mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('🎉 Flat $flatNo ($resolvedWing) pre-registered for $selectedRole $name! Direct onboarding active.'),
+                                        backgroundColor: AppColors.success,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primary,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             elevation: 0,
                           ),
-                          child: const Text(
-                            'Save & Pre-Approve Account',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
-                          ),
+                          child: isSaving
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : const Text(
+                                  'Save & Pre-Approve Account',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1315,7 +1361,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      flatNoController.dispose();
+      wingController.dispose();
+      nameController.dispose();
+      phoneController.dispose();
+      regNoController.dispose();
+    });
   }
 
   Widget _buildPendingApprovalsBanner(BuildContext context, int count) {
@@ -1363,9 +1415,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              // Direct navigation to Controls tab branch
-              final shell = StatefulNavigationShell.of(context);
-              shell.goBranch(3);
+              final router = GoRouter.maybeOf(context);
+              if (router != null) {
+                router.go('/admin/controls?tab=0');
+              } else {
+                StatefulNavigationShell.maybeOf(context)?.goBranch(3);
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.warning,
@@ -1381,6 +1436,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  String _formatCompactRupee(double amount) {
+    if (amount >= 100000) return '₹${(amount / 100000).toStringAsFixed(2)}L';
+    if (amount >= 1000) return '₹${(amount / 1000).toStringAsFixed(1)}k';
+    return '₹${amount.toStringAsFixed(0)}';
+  }
+
   Widget _buildControlsGrid(BuildContext context, int defaulters, int pendingCount) {
     return GridView.count(
       crossAxisCount: 2,
@@ -1388,7 +1449,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
-      childAspectRatio: 1.15,
+      childAspectRatio: 1.05,
       children: [
         _buildGridCard(
           context: context,
@@ -1397,6 +1458,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           icon: Icons.person_search,
           color: AppColors.error,
           tabIndex: 1, // Billing Tab
+          routePath: '/admin/billing',
         ),
         _buildGridCard(
           context: context,
@@ -1405,6 +1467,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           icon: Icons.how_to_reg,
           color: AppColors.info,
           tabIndex: 3, // Controls Tab
+          routePath: '/admin/controls?tab=0',
         ),
         _buildGridCard(
           context: context,
@@ -1413,6 +1476,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           icon: Icons.campaign_rounded,
           color: AppColors.warning,
           tabIndex: 3, // Controls Tab
+          routePath: '/admin/controls?tab=3',
         ),
         _buildGridCard(
           context: context,
@@ -1421,6 +1485,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           icon: Icons.gavel_rounded,
           color: AppColors.primary,
           tabIndex: 3, // Controls Tab
+          routePath: '/admin/controls?tab=4',
         ),
       ],
     );
@@ -1433,11 +1498,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required IconData icon,
     required Color color,
     required int tabIndex,
+    String? routePath,
   }) {
     return GestureDetector(
       onTap: () {
-        final shell = StatefulNavigationShell.of(context);
-        shell.goBranch(tabIndex);
+        final router = GoRouter.maybeOf(context);
+        if (router != null && routePath != null) {
+          router.go(routePath);
+        } else {
+          StatefulNavigationShell.maybeOf(context)?.goBranch(tabIndex);
+        }
       },
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -1463,6 +1533,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               children: [
                 Text(
                   title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -1472,7 +1544,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                     fontSize: 10.5,
                     color: AppColors.textSecondary,
                   ),

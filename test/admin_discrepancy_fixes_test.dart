@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_billing_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_controls_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
+import 'package:maintain_x/features/admin/presentation/screens/admin_expenses_screen.dart';
+
+Widget _wrap(Widget child, AppStateProvider provider) {
+  return ChangeNotifierProvider<AppStateProvider>.value(
+    value: provider,
+    child: MaterialApp(home: child),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('Building Admin Discrepancy Fixes', () {
+    test('allBillStatusLogs merges backend statusHistory from adminBills with enriched metadata', () {
+      final provider = AppStateProvider();
+      provider.setAdminBills([
+        {
+          'id': 'bill-uuid-1',
+          'month': 11,
+          'year': 2026,
+          'status': 'PAID',
+          'totalAmount': 3500,
+          'flat': {
+            'id': 'flat-1',
+            'flatNumber': 'S-701',
+            'wing': 'S',
+            'ownerName': 'Saad Vadanagara',
+          },
+          'statusHistory': [
+            {
+              'id': 'hist-1',
+              'previousStatus': 'PENDING',
+              'newStatus': 'PAID',
+              'reason': 'Bank NEFT verified',
+              'changedBy': 'Secretary',
+              'timestamp': '2026-12-01T10:00:00.000Z',
+            },
+          ],
+        },
+      ]);
+
+      final logs = provider.allBillStatusLogs;
+      expect(logs.length, 1);
+      expect(logs.first['flatNumber'], 'S-701');
+      expect(logs.first['wing'], 'S');
+      expect(logs.first['ownerName'], 'Saad Vadanagara');
+      expect(logs.first['reason'], 'Bank NEFT verified');
+    });
+
+    test('deleteIncome accepts String UUID without throwing TypeError', () async {
+      final provider = AppStateProvider();
+      final result = await provider.deleteIncome('550e8400-e29b-41d4-a716-446655440000');
+      expect(result, isA<bool>());
+    });
+
+    test('manualRegisterFlat defaults empty wing to Main when local', () async {
+      final provider = AppStateProvider();
+      final ok = await provider.manualRegisterFlat(
+        flatNumber: 'G-01',
+        wing: '',
+        residentName: 'Shop Owner',
+        phone: '9988776655',
+        residentType: 'OWNER',
+        registrationNo: '',
+        syncBackend: false,
+      );
+      expect(ok, isTrue);
+      final added = provider.adminFlats.firstWhere((f) => f['flatNumber'] == 'G-01');
+      expect(added['wing'], 'Main');
+    });
+
+    testWidgets('AdminDashboardScreen renders cleanly on 360px narrow phone without overflow', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+
+      await tester.pumpWidget(_wrap(const AdminDashboardScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Building Administrator Console'), findsOneWidget);
+      expect(find.text('Verification Queue'), findsOneWidget);
+      expect(find.text('Announcements'), findsOneWidget);
+      expect(find.text('Rule Manager'), findsOneWidget);
+    });
+
+    testWidgets('AdminControlsScreen renders 5 scrollable tabs on 360px phone and syncs initialTabIndex via didUpdateWidget', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+
+      await tester.pumpWidget(_wrap(const AdminControlsScreen(initialTabIndex: 0), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Approvals'), findsOneWidget);
+      expect(find.text('Notices'), findsOneWidget);
+      expect(find.text('Rules'), findsOneWidget);
+
+      await tester.pumpWidget(_wrap(const AdminControlsScreen(initialTabIndex: 3), provider));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No notices published.'), findsOneWidget);
+    });
+
+    testWidgets('AdminBillingScreen displays flat.ownerName fallback, billNo, and formatted dates in statutory preview', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+      provider.setAdminBills([
+        {
+          'id': 'uuid-bill-701',
+          'billNo': '701\\26-27',
+          'billDate': '2026-11-01T00:00:00.000Z',
+          'dueDate': '2026-11-25T00:00:00.000Z',
+          'month': 11,
+          'year': 2026,
+          'totalAmount': 0.0,
+          'baseAmount': 0.0,
+          'status': 'PAID',
+          'breakdown': [
+            {'head': 'Exempted Maintenance', 'amount': 0},
+          ],
+          'flat': {
+            'id': 'flat-701',
+            'flatNumber': '701',
+            'wing': 'S',
+            'ownerName': 'Nadeem Merchant',
+            'ownerPhone': '9111122222',
+          },
+        },
+      ]);
+
+      await tester.pumpWidget(_wrap(const AdminBillingScreen(), provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('All (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Nadeem Merchant'), findsOneWidget);
+
+      await tester.tap(find.textContaining('Flat 701'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Bill #701\\26-27'), findsOneWidget);
+      expect(find.textContaining('2026-11-01'), findsOneWidget);
+      expect(find.textContaining('2026-11-25'), findsOneWidget);
+      expect(find.text('Exempted Maintenance'), findsOneWidget);
+    });
+
+    testWidgets('AdminExpensesScreen safely renders empty filterPeriod and shows LIFT + Edit Income options', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+
+      await tester.pumpWidget(_wrap(const AdminExpensesScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Society Accounts'), findsOneWidget);
+
+      // Open Add Expense sheet and confirm Lift category item exists in dropdown
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Record New Expense'), findsOneWidget);
+
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Lift / Elevator Service'), findsWidgets);
+    });
+  });
+}

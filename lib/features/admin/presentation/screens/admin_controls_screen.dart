@@ -38,6 +38,17 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
   }
 
   @override
+  void didUpdateWidget(covariant AdminControlsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
+      final target = widget.initialTabIndex.clamp(0, 4);
+      if (_tabController.index != target) {
+        _tabController.animateTo(target);
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
@@ -105,13 +116,15 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: AppColors.primary,
           unselectedLabelColor: AppColors.textTertiary,
           indicatorColor: AppColors.primary,
           indicatorWeight: 3,
           labelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
           unselectedLabelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 12),
           tabs: [
             Tab(
               child: Row(
@@ -210,7 +223,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
           final flatNo = req['flat']?['flatNumber'] ?? 'N/A';
           final wing = req['flat']?['wing'] ?? 'General';
           final ownerName = req['primaryResidentName'] ?? req['ownerName'] ?? 'N/A';
-          final bool isAdditional = req['isAdditionalAccount'] == true || req['notes'] != null || (req['totalAccounts'] != null && (req['totalAccounts'] as int) > 1);
+          final bool isAdditional = req['isAdditionalAccount'] == true || (req['totalAccounts'] != null && (req['totalAccounts'] as int) > 1);
           final int totalAccounts = req['totalAccounts'] ?? 1;
           final String? notes = req['notes']?.toString();
 
@@ -229,10 +242,14 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Flat $flatNo',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
+                    Flexible(
+                      child: Text(
+                        'Flat $flatNo',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -500,9 +517,12 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'Flat $flatNo',
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            Flexible(
+                              child: Text(
+                                'Flat $flatNo',
+                                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Container(
@@ -670,10 +690,14 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Society Leadership & Access',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    const Expanded(
+                      child: Text(
+                        'Society Leadership & Access',
+                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -831,7 +855,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                             icon: const Icon(Icons.edit_outlined, size: 15),
-                            label: const Text('Update Role', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                            label: const Text('Update Role', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -869,6 +893,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                             label: Text(
                               isAdmin ? 'Admin ON' : 'Grant Admin',
                               style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
@@ -1124,111 +1149,146 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: RefreshIndicator(
-        onRefresh: _refreshData,
-        child: notices.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(40.0),
-                      child: Text('No notices published.', style: TextStyle(color: AppColors.textSecondary)),
-                    ),
-                  )
-                ],
-              )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: notices.length,
-                separatorBuilder: (context, idx) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final n = notices[index];
-                  return Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: n.tagBg,
-                                borderRadius: BorderRadius.circular(6),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _refreshData,
+          child: notices.isEmpty
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(40.0),
+                        child: Text('No notices published.', style: TextStyle(color: AppColors.textSecondary)),
+                      ),
+                    )
+                  ],
+                )
+              : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                  itemCount: notices.length,
+                  separatorBuilder: (context, idx) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final n = notices[index];
+                    final rawNotice = index < provider.rawNotices.length ? provider.rawNotices[index] : null;
+                    final String? noticeId = rawNotice is Map ? rawNotice['id']?.toString() : null;
+                    final String rawType = rawNotice is Map ? (rawNotice['type']?.toString() ?? '') : '';
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: n.tagBg,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  n.tag,
+                                  style: TextStyle(color: n.tagColor, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
                               ),
-                              child: Text(
-                                n.tag,
-                                style: TextStyle(color: n.tagColor, fontSize: 10, fontWeight: FontWeight.bold),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (noticeId != null && noticeId.isNotEmpty)
+                                    IconButton(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      constraints: const BoxConstraints(),
+                                      tooltip: 'Edit Notice',
+                                      icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 19),
+                                      onPressed: () => _showNoticeFormBottomSheet(
+                                        context,
+                                        provider,
+                                        noticeId: noticeId,
+                                        initialTitle: n.title,
+                                        initialBody: n.description,
+                                        initialType: rawType,
+                                      ),
+                                    ),
+                                  IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    tooltip: 'Delete Notice',
+                                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
+                                    onPressed: () => _confirmDeleteNotice(context, index, n.title, provider, noticeId: noticeId),
+                                  ),
+                                ],
                               ),
-                            ),
-                            IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
-                              onPressed: () => _confirmDeleteNotice(context, index, n.title, provider),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          n.title,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          n.description,
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          n.date,
-                          style: const TextStyle(fontSize: 10, color: AppColors.textTertiary),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddNoticeBottomSheet(context, provider),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        mini: true,
-        child: const Icon(Icons.add),
-      ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            n.title,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            n.description,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            n.date,
+                            style: const TextStyle(fontSize: 10, color: AppColors.textTertiary),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'admin_add_notice_fab',
+            onPressed: () => _showNoticeFormBottomSheet(context, provider),
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            mini: true,
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
     );
   }
 
-  void _confirmDeleteNotice(BuildContext context, int index, String title, AppStateProvider provider) {
+  void _confirmDeleteNotice(BuildContext context, int index, String title, AppStateProvider provider, {String? noticeId}) {
+    final messenger = ScaffoldMessenger.of(this.context);
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
         return AlertDialog(
           backgroundColor: Colors.white,
           title: const Text('Delete Notice', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: Text('Are you sure you want to permanently delete notices: "$title"?'),
+          content: Text('Are you sure you want to permanently delete notice: "$title"?'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogCtx),
               child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             ),
             ElevatedButton(
-              onPressed: () {
-                provider.deleteNotice(index);
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Deleted notice: $title'), backgroundColor: AppColors.error),
+              onPressed: () async {
+                Navigator.pop(dialogCtx);
+                final ok = await provider.deleteNotice(index, noticeId: noticeId);
+                if (!mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(ok ? 'Deleted notice: $title' : 'Failed to delete notice.'),
+                    backgroundColor: AppColors.error,
+                  ),
                 );
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
@@ -1240,22 +1300,40 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     );
   }
 
-  void _showAddNoticeBottomSheet(BuildContext context, AppStateProvider provider) {
-    final titleController = TextEditingController();
-    final descController = TextEditingController();
+  void _showNoticeFormBottomSheet(
+    BuildContext context,
+    AppStateProvider provider, {
+    String? noticeId,
+    String initialTitle = '',
+    String initialBody = '',
+    String initialType = '',
+  }) {
+    final bool isEdit = noticeId != null && noticeId.isNotEmpty;
+    final titleController = TextEditingController(text: initialTitle);
+    final descController = TextEditingController(text: initialBody);
+    final messenger = ScaffoldMessenger.of(this.context);
     String category = 'Info';
+    if (initialType.toUpperCase() == 'ALERT') {
+      category = 'Urgent';
+    } else if (initialType.toUpperCase() == 'ANNOUNCEMENT') {
+      category = 'Maintenance';
+    } else if (initialType.toUpperCase() == 'EVENT') {
+      category = 'Event';
+    }
+    String? errorMsg;
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) {
+      builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (context, setSheetState) {
+          builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
                 top: 24,
                 left: 20,
                 right: 20,
@@ -1265,12 +1343,21 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Publish Notice',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    Text(
+                      isEdit ? 'Edit Notice' : 'Publish Notice',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                     ),
                     const Divider(),
-                    const SizedBox(height: 12),
+                    if (errorMsg != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          errorMsg!,
+                          style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
                     const Text('Title', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     const SizedBox(height: 6),
                     TextField(
@@ -1286,6 +1373,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       value: category,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -1316,22 +1404,43 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () {
-                          final title = titleController.text.trim();
-                          final body = descController.text.trim();
-                          if (title.isEmpty || body.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('All fields are required'), backgroundColor: AppColors.error),
-                            );
-                            return;
-                          }
-                          provider.addNotice(category, title, body);
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Notice published successfully!'), backgroundColor: AppColors.success),
-                          );
-                        },
-                        child: const Text('Publish Notice'),
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final title = titleController.text.trim();
+                                final body = descController.text.trim();
+                                if (title.isEmpty || body.isEmpty) {
+                                  setSheetState(() => errorMsg = 'Title and message body are required.');
+                                  return;
+                                }
+                                setSheetState(() {
+                                  isSaving = true;
+                                  errorMsg = null;
+                                });
+                                final ok = isEdit
+                                    ? await provider.updateNotice(noticeId, category, title, body)
+                                    : await provider.addNotice(category, title, body);
+                                if (!sheetCtx.mounted) return;
+                                if (!ok) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    errorMsg = 'Failed to save notice. Please check your connection.';
+                                  });
+                                  return;
+                                }
+                                Navigator.pop(sheetCtx);
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(isEdit ? 'Notice updated successfully!' : 'Notice published successfully!'),
+                                      backgroundColor: AppColors.success,
+                                    ),
+                                  );
+                                }
+                              },
+                        child: isSaving
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(isEdit ? 'Save Notice Changes' : 'Publish Notice'),
                       ),
                     ),
                   ],
@@ -1341,7 +1450,10 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
           },
         );
       },
-    );
+    ).whenComplete(() {
+      titleController.dispose();
+      descController.dispose();
+    });
   }
 
   // ─── Tab 3: Rules Manager ───────────────────────────────────────────────────
@@ -1352,102 +1464,137 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: RefreshIndicator(
-        onRefresh: _refreshData,
-        child: rules.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(40.0),
-                      child: Text('No society guidelines rules.', style: TextStyle(color: AppColors.textSecondary)),
-                    ),
-                  )
-                ],
-              )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: rules.length,
-                separatorBuilder: (context, idx) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final ruleStr = rules[index];
-                  final parts = ruleStr.split(':');
-                  final title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
-                  final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _refreshData,
+          child: rules.isEmpty
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(40.0),
+                        child: Text('No society guidelines rules.', style: TextStyle(color: AppColors.textSecondary)),
+                      ),
+                    )
+                  ],
+                )
+              : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                  itemCount: rules.length,
+                  separatorBuilder: (context, idx) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final rawRule = index < provider.rawRules.length ? provider.rawRules[index] : null;
+                    final String? ruleId = rawRule is Map ? rawRule['id']?.toString() : null;
+                    String title;
+                    String description;
+                    if (rawRule is Map && rawRule['title'] != null) {
+                      title = rawRule['title'].toString();
+                      description = rawRule['description']?.toString() ?? '';
+                    } else {
+                      final ruleStr = rules[index];
+                      final parts = ruleStr.split(':');
+                      title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
+                      description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+                    }
 
-                  return Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
-                              ),
-                              if (description.isNotEmpty) ...[
-                                const SizedBox(height: 4),
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  description,
-                                  style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.4),
+                                  title,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
                                 ),
+                                if (description.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    description,
+                                    style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.4),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
-                          onPressed: () => _confirmDeleteRule(context, index, title, provider),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddRuleBottomSheet(context, provider),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        mini: true,
-        child: const Icon(Icons.add),
-      ),
+                          if (ruleId != null && ruleId.isNotEmpty)
+                            IconButton(
+                              padding: const EdgeInsets.only(right: 6),
+                              constraints: const BoxConstraints(),
+                              tooltip: 'Edit Rule',
+                              icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 19),
+                              onPressed: () => _showRuleFormBottomSheet(
+                                context,
+                                provider,
+                                ruleId: ruleId,
+                                initialTitle: title,
+                                initialDescription: description,
+                              ),
+                            ),
+                          IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            tooltip: 'Delete Rule',
+                            icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
+                            onPressed: () => _confirmDeleteRule(context, index, title, provider, ruleId: ruleId),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'admin_add_rule_fab',
+            onPressed: () => _showRuleFormBottomSheet(context, provider),
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            mini: true,
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
     );
   }
 
-  void _confirmDeleteRule(BuildContext context, int index, String title, AppStateProvider provider) {
+  void _confirmDeleteRule(BuildContext context, int index, String title, AppStateProvider provider, {String? ruleId}) {
+    final messenger = ScaffoldMessenger.of(this.context);
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
         return AlertDialog(
           backgroundColor: Colors.white,
           title: const Text('Delete Rule', style: TextStyle(fontWeight: FontWeight.bold)),
           content: Text('Are you sure you want to permanently delete rule: "$title"?'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogCtx),
               child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             ),
             ElevatedButton(
-              onPressed: () {
-                provider.deleteRule(index);
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Deleted rule: $title'), backgroundColor: AppColors.error),
+              onPressed: () async {
+                Navigator.pop(dialogCtx);
+                final ok = await provider.deleteRule(index, ruleId: ruleId);
+                if (!mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(ok ? 'Deleted rule: $title' : 'Failed to delete rule.'),
+                    backgroundColor: AppColors.error,
+                  ),
                 );
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
@@ -1459,83 +1606,130 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     );
   }
 
-  void _showAddRuleBottomSheet(BuildContext context, AppStateProvider provider) {
-    final titleController = TextEditingController();
-    final descController = TextEditingController();
+  void _showRuleFormBottomSheet(
+    BuildContext context,
+    AppStateProvider provider, {
+    String? ruleId,
+    String initialTitle = '',
+    String initialDescription = '',
+  }) {
+    final bool isEdit = ruleId != null && ruleId.isNotEmpty;
+    final titleController = TextEditingController(text: initialTitle);
+    final descController = TextEditingController(text: initialDescription);
+    final messenger = ScaffoldMessenger.of(this.context);
+    String? errorMsg;
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-            top: 24,
-            left: 20,
-            right: 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Add Building Rule',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+                top: 24,
+                left: 20,
+                right: 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isEdit ? 'Edit Building Rule' : 'Add Building Rule',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    ),
+                    const Divider(),
+                    if (errorMsg != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          errorMsg!,
+                          style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    const Text('Rule Title', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: titleController,
+                      decoration: InputDecoration(
+                        hintText: 'E.g., 4. Garbage Disposal',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Rule Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: descController,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        hintText: 'E.g., Segregate wet and dry waste, trash collected at 8 AM...',
+                        contentPadding: const EdgeInsets.all(12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final title = titleController.text.trim();
+                                final desc = descController.text.trim();
+                                if (title.isEmpty || desc.isEmpty) {
+                                  setSheetState(() => errorMsg = 'Title and description are required.');
+                                  return;
+                                }
+                                setSheetState(() {
+                                  isSaving = true;
+                                  errorMsg = null;
+                                });
+                                final ok = isEdit
+                                    ? await provider.updateRule(ruleId, title: title, description: desc)
+                                    : await provider.addRule('$title: $desc', title: title, description: desc);
+                                if (!sheetCtx.mounted) return;
+                                if (!ok) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    errorMsg = 'Failed to save rule. Please try again.';
+                                  });
+                                  return;
+                                }
+                                Navigator.pop(sheetCtx);
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(isEdit ? 'Building rule updated!' : 'Building guideline rule published!'),
+                                      backgroundColor: AppColors.success,
+                                    ),
+                                  );
+                                }
+                              },
+                        child: isSaving
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(isEdit ? 'Save Rule Changes' : 'Publish Rule'),
+                      ),
+                    ),
+                  ],
                 ),
-                const Divider(),
-                const SizedBox(height: 12),
-                const Text('Rule Title', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: titleController,
-                  decoration: InputDecoration(
-                    hintText: 'E.g., 4. Garbage Disposal',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text('Rule Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: descController,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    hintText: 'E.g., Segregate wet and dry waste, trash collected at 8 AM...',
-                    contentPadding: const EdgeInsets.all(12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final title = titleController.text.trim();
-                      final desc = descController.text.trim();
-                      if (title.isEmpty || desc.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('All fields are required'), backgroundColor: AppColors.error),
-                        );
-                        return;
-                      }
-                      provider.addRule('$title: $desc');
-                      Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Building guideline rule published!'), backgroundColor: AppColors.success),
-                      );
-                    },
-                    child: const Text('Publish Rule'),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
-    );
+    ).whenComplete(() {
+      titleController.dispose();
+      descController.dispose();
+    });
   }
 }

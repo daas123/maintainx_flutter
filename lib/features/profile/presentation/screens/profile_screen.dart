@@ -169,12 +169,15 @@ class ProfileScreen extends StatelessWidget {
                                           color: !provider.isAdminMode ? Colors.white : (provider.isAdminMode ? Colors.white70 : AppColors.textSecondary),
                                         ),
                                         const SizedBox(width: 6),
-                                        Text(
-                                          'Resident View',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: !provider.isAdminMode ? Colors.white : (provider.isAdminMode ? Colors.white70 : AppColors.textSecondary),
+                                        Flexible(
+                                          child: Text(
+                                            'Resident View',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              color: !provider.isAdminMode ? Colors.white : (provider.isAdminMode ? Colors.white70 : AppColors.textSecondary),
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -227,12 +230,15 @@ class ProfileScreen extends StatelessWidget {
                                           color: provider.isAdminMode ? AppColors.primary : AppColors.textSecondary,
                                         ),
                                         const SizedBox(width: 6),
-                                        Text(
-                                          'Admin Portal',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: provider.isAdminMode ? AppColors.primary : AppColors.textSecondary,
+                                        Flexible(
+                                          child: Text(
+                                            'Admin Portal',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              color: provider.isAdminMode ? AppColors.primary : AppColors.textSecondary,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -319,12 +325,15 @@ class ProfileScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            provider.userName,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
+                          Flexible(
+                            child: Text(
+                              provider.userName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
                           if (provider.isAdminMode) ...[
@@ -351,7 +360,8 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Active Wing: Flat ${activeFlat.flatNo} • ${activeFlat.buildingName}',
+                        '${activeFlat.wing.toLowerCase() == 'main' ? '' : 'Wing ${activeFlat.wing} • '}Flat ${activeFlat.flatNo} • ${activeFlat.buildingName}',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,

@@ -16,6 +16,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
   String _searchQuery = '';
   String _activeFilter = 'UNPAID'; // 'UNPAID' or 'ALL'
   String _selectedMonthFilter = 'ALL'; // 'ALL' or 'YYYY-M'
+  String _selectedWingFilter = 'ALL'; // 'ALL' or wing name
 
   static const List<String> _fullMonthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -109,11 +110,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
         ? eligibleMonths.last['label'] as String
         : '${_fullMonthNames[DateTime.now().month - 1]} ${DateTime.now().year}';
 
+    final messenger = ScaffoldMessenger.of(this.context);
+    String? inlineError;
+
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (dialogCtx, setDialogState) {
             final double previewAmt = double.tryParse(amountController.text.trim()) ?? 0;
 
             return AlertDialog(
@@ -315,6 +319,13 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           ],
                         ),
                       ),
+                      if (inlineError != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          inlineError!,
+                          style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -322,7 +333,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
               actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.pop(dialogCtx),
                   child: const Text(
                     'Cancel',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 14, fontWeight: FontWeight.bold),
@@ -334,21 +345,16 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                       : () async {
                           final double? amt = double.tryParse(amountController.text.trim());
                           if (amt == null || amt <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please enter a valid monthly fee amount.'),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
+                            setDialogState(() => inlineError = 'Please enter a valid monthly fee amount.');
                             return;
                           }
                           final int m = selectedMonth!;
                           final int y = selectedYear!;
-                          Navigator.pop(context);
+                          Navigator.pop(dialogCtx);
 
                           BuildContext? loaderCtx;
                           showDialog(
-                            context: context,
+                            context: this.context,
                             barrierDismissible: false,
                             useRootNavigator: true,
                             builder: (dCtx) {
@@ -378,8 +384,8 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           } finally {
                             if (loaderCtx != null && loaderCtx!.mounted) {
                               Navigator.of(loaderCtx!).pop();
-                            } else if (context.mounted) {
-                              Navigator.of(context, rootNavigator: true).pop();
+                            } else if (mounted) {
+                              Navigator.of(this.context, rootNavigator: true).pop();
                             }
                           }
 
@@ -389,7 +395,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                 : (success
                                     ? 'Bills generated for ${_fullMonthNames[m - 1]} $y!'
                                     : 'Failed to generate bills.');
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 backgroundColor: success ? AppColors.success : AppColors.error,
@@ -411,7 +417,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() => amountController.dispose());
   }
 
   Widget _buildBreakdownLine(String label, int amount) {
@@ -430,7 +436,8 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
   void _showAdjustBillBottomSheet(dynamic bill) {
     final state = Provider.of<AppStateProvider>(context, listen: false);
     final flatNo = bill['flat']?['flatNumber'] ?? 'N/A';
-    final ownerName = bill['flat']?['owner']?['name'] ?? 'Flat Owner';
+    final ownerName = bill['flat']?['owner']?['name'] ?? bill['flat']?['ownerName'] ?? 'Flat Owner';
+    final messenger = ScaffoldMessenger.of(this.context);
 
     final double initBase = double.tryParse(bill['baseAmount']?.toString() ?? '') ??
         double.tryParse(bill['totalAmount']?.toString() ?? '3000') ?? 3000.0;
@@ -447,6 +454,8 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     final deductionReasonCtrl = TextEditingController(text: initDeductionReason);
     final lateFeeCtrl = TextEditingController(text: initLateFee > 0 ? initLateFee.toStringAsFixed(0) : '');
 
+    String? adjustError;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -454,9 +463,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (context, setSheetState) {
+          builder: (sheetCtx, setSheetState) {
             final b = double.tryParse(baseCtrl.text.trim()) ?? 0.0;
             final f = double.tryParse(fineCtrl.text.trim()) ?? 0.0;
             final d = double.tryParse(deductionCtrl.text.trim()) ?? 0.0;
@@ -465,7 +474,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
                 top: 20,
                 left: 20,
                 right: 20,
@@ -478,22 +487,26 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Adjust Bill • Flat $flatNo',
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                            ),
-                            Text(
-                              ownerName,
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                            ),
-                          ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Adjust Bill • Flat $flatNo',
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                ownerName,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(sheetCtx),
                         ),
                       ],
                     ),
@@ -514,7 +527,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Adjusted Total Bill:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                              const Expanded(
+                                child: Text(
+                                  'Adjusted Total Bill:',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               Text(
                                 '₹${netTotal < 0 ? 0 : netTotal.toStringAsFixed(0)}',
                                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.primary),
@@ -547,11 +567,17 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     const SizedBox(height: 14),
 
                     // Deduction / Rebate Section
-                    Row(
+                    const Row(
                       children: [
-                        const Icon(Icons.remove_circle_outline, size: 16, color: AppColors.success),
-                        const SizedBox(width: 6),
-                        const Text('Deduction / Concession (Discount)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.success)),
+                        Icon(Icons.remove_circle_outline, size: 16, color: AppColors.success),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Deduction / Concession (Discount)',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.success),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -603,11 +629,17 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     const SizedBox(height: 14),
 
                     // Fine / Penalty Section (Placed at the end as required)
-                    Row(
+                    const Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
-                        const SizedBox(width: 6),
-                        const Text('Fine / Penalty (Impose Extra - Added At End)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.error)),
+                        Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Fine / Penalty (Impose Extra - Added At End)',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.error),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -640,6 +672,13 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         ),
                       ],
                     ),
+                    if (adjustError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        adjustError!,
+                        style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ],
                     const SizedBox(height: 22),
 
                     // Save Button
@@ -649,9 +688,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         onPressed: () async {
                           final double? baseAmt = double.tryParse(baseCtrl.text.trim());
                           if (baseAmt == null || baseAmt < 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Invalid base amount'), backgroundColor: AppColors.error),
-                            );
+                            setSheetState(() => adjustError = 'Please enter a valid non-negative base amount.');
                             return;
                           }
 
@@ -661,7 +698,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           final String deductionReason = deductionReasonCtrl.text.trim();
                           final double lateFeeAmt = double.tryParse(lateFeeCtrl.text.trim()) ?? 0.0;
 
-                          Navigator.pop(context);
+                          Navigator.pop(sheetCtx);
 
                           final success = await state.adjustBill(
                             bill['id'].toString(),
@@ -674,7 +711,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           );
 
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text(success ? 'Bill for Flat $flatNo adjusted successfully!' : 'Failed to adjust bill.'),
                                 backgroundColor: success ? AppColors.success : AppColors.error,
@@ -696,7 +733,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      baseCtrl.dispose();
+      fineCtrl.dispose();
+      fineReasonCtrl.dispose();
+      deductionCtrl.dispose();
+      deductionReasonCtrl.dispose();
+      lateFeeCtrl.dispose();
+    });
   }
 
   void _showChangeBillStatusDialog(dynamic bill, String targetStatus) {
@@ -780,10 +824,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Flat $flatNo ($wing)',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                              Expanded(
+                                child: Text(
+                                  'Flat $flatNo ($wing)',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
                                 '₹$amount',
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.primary),
@@ -866,16 +914,23 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Mandatory Reason *',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.textPrimary),
+                        const Expanded(
+                          child: Text(
+                            'Mandatory Reason *',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.textPrimary),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        Text(
-                          'Characters: ${text.length} (min 3 required)',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: text.length >= 3 ? AppColors.success : AppColors.textTertiary,
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Characters: ${text.length} (min 3 required)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: text.length >= 3 ? AppColors.success : AppColors.textTertiary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -949,6 +1004,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           });
 
                           try {
+                            final messenger = ScaffoldMessenger.of(this.context);
                             final success = await state.updateBillStatus(
                               bill['id'].toString(),
                               targetStatus,
@@ -959,10 +1015,12 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                               ownerName: ownerName,
                             );
 
-                            Navigator.pop(ctx);
+                            if (ctx.mounted) {
+                              Navigator.pop(ctx);
+                            }
 
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(
                                     success
@@ -975,7 +1033,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                               );
                             }
                           } catch (err) {
-                            Navigator.pop(ctx);
+                            if (ctx.mounted) {
+                              Navigator.pop(ctx);
+                            }
                           }
                         },
                   style: ElevatedButton.styleFrom(
@@ -996,7 +1056,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() => reasonController.dispose());
   }
 
   void _showBillAuditLogsBottomSheet(dynamic bill) {
@@ -1211,7 +1271,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      baseCtrl.dispose();
+      fineCtrl.dispose();
+      fineReasonCtrl.dispose();
+      deductionCtrl.dispose();
+      deductionReasonCtrl.dispose();
+      lateFeeCtrl.dispose();
+    });
   }
 
   void _showAllAuditLogsBottomSheet() {
@@ -1250,19 +1317,23 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Society Status Change Audit Logs',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'All bill modifications across flats (${allLogs.length})',
-                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                          ),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Society Status Change Audit Logs',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'All bill modifications across flats (${allLogs.length})',
+                              style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close),
@@ -1323,10 +1394,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        'Flat $flatNo ($wing)',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                                      Expanded(
+                                        child: Text(
+                                          'Flat $flatNo ($wing)',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
+                                      const SizedBox(width: 6),
                                       Row(
                                         children: [
                                           Container(
@@ -1410,7 +1485,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      baseCtrl.dispose();
+      fineCtrl.dispose();
+      fineReasonCtrl.dispose();
+      deductionCtrl.dispose();
+      deductionReasonCtrl.dispose();
+      lateFeeCtrl.dispose();
+    });
   }
 
   void _copyWhatsAppReminder(dynamic bill) {
@@ -1450,11 +1532,13 @@ Society Management Committee''';
   void _showStatutoryBillPreview(dynamic bill) {
     final flat = bill['flat'];
     final flatNo = flat != null ? flat['flatNumber'] ?? 'N/A' : 'N/A';
-    final wing = flat != null ? flat['wing'] ?? 'General' : 'General';
-    final ownerName = flat != null && flat['owner'] != null ? flat['owner']['name'] ?? 'Resident' : 'Resident';
-    final billNo = bill['billNumber'] ?? bill['id']?.toString() ?? '124\\23-24';
-    final billDate = bill['billDate'] ?? '01-10-2026';
-    final dueDate = bill['dueDate'] ?? '25-10-2026';
+    final wing = flat != null ? flat['wing'] ?? 'Main' : 'Main';
+    final ownerName = (flat != null ? (flat['owner']?['name'] ?? flat['ownerName']) : null)?.toString() ?? 'Resident';
+    final billNo = bill['billNo'] ?? bill['billNumber'] ?? bill['id']?.toString() ?? '124\\23-24';
+    final rawBillDate = bill['billDate']?.toString() ?? '';
+    final rawDueDate = bill['dueDate']?.toString() ?? '';
+    final billDate = rawBillDate.isNotEmpty ? rawBillDate.split('T').first : 'N/A';
+    final dueDate = rawDueDate.isNotEmpty ? rawDueDate.split('T').first : 'N/A';
     final double totalAmt = double.tryParse(bill['totalAmount']?.toString() ?? '0') ?? 0.0;
     final double baseAmt = double.tryParse(bill['baseAmount']?.toString() ?? bill['amount']?.toString() ?? '0') ?? (totalAmt > 0 ? totalAmt : 3000.0);
     final String amountInWords = bill['amountInWords'] ?? 'Rs. ${totalAmt.toInt()} Only';
@@ -1469,7 +1553,7 @@ Society Management Committee''';
       for (var it in breakdownRaw) {
         items.add({
           'sr': it['sr'] ?? (items.length + 1),
-          'particulars': it['particulars'] ?? '',
+          'particulars': it['particulars'] ?? it['head'] ?? it['label'] ?? '',
           'amount': double.tryParse(it['amount']?.toString() ?? '0') ?? 0.0,
         });
       }
@@ -1645,7 +1729,7 @@ Society Management Committee''';
     // 2. Wing-wise stats processing (show only when > 1 wing to keep UI crisp)
     final Map<String, List<dynamic>> billsByWing = {};
     for (var b in bills) {
-      final String wing = b['flat']?['wing'] ?? 'General';
+      final String wing = b['flat']?['wing'] ?? 'Main';
       billsByWing.putIfAbsent(wing, () => []).add(b);
     }
 
@@ -1654,62 +1738,80 @@ Society Management Committee''';
       billsByWing.forEach((wing, wingBills) {
         final double billed = wingBills.fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
         final double collected = wingBills
-            .where((b) => b['status'] == 'PAID')
+            .where((b) => b['status']?.toString().toUpperCase() == 'PAID')
             .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
 
         final double progress = billed > 0 ? collected / billed : 0.0;
+        final bool isWingSelected = _selectedWingFilter == wing;
 
         wingCollectionWidgets.add(
-          Container(
-            width: 170,
-            margin: const EdgeInsets.only(right: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Wing $wing',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
-                    ),
-                    Text(
-                      '${(progress * 100).toStringAsFixed(0)}%',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.success),
-                    ),
-                  ],
+          GestureDetector(
+            onTap: () => setState(() {
+              _selectedWingFilter = isWingSelected ? 'ALL' : wing;
+            }),
+            child: Container(
+              width: 170,
+              margin: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: isWingSelected ? AppColors.primaryLight.withValues(alpha: 0.4) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isWingSelected ? AppColors.primary : AppColors.border,
+                  width: isWingSelected ? 1.5 : 1,
                 ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress.isFinite ? progress : 0.0,
-                    backgroundColor: AppColors.background,
-                    color: AppColors.primary,
-                    minHeight: 7,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Wing $wing',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${(progress * 100).toStringAsFixed(0)}%',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.success),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '₹${collected.toStringAsFixed(0)} / ₹${billed.toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress.isFinite ? progress : 0.0,
+                      backgroundColor: AppColors.background,
+                      color: AppColors.primary,
+                      minHeight: 7,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '₹${collected.toStringAsFixed(0)} / ₹${billed.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ),
         );
       });
     }
 
-    // 3. Status filter processing
+    // 3. Status + Wing filter processing
     final List<dynamic> filteredByStatus = bills.where((b) {
+      if (_selectedWingFilter != 'ALL') {
+        final w = (b['flat']?['wing'] ?? 'Main').toString();
+        if (w != _selectedWingFilter) return false;
+      }
       if (_activeFilter == 'UNPAID') {
         final status = b['status']?.toString().toUpperCase();
         return status == 'PENDING' || status == 'OVERDUE';
@@ -1720,10 +1822,14 @@ Society Management Committee''';
     // 4. Search filter
     final displayBills = filteredByStatus.where((b) {
       final flatNo = b['flat']?['flatNumber']?.toString().toLowerCase() ?? '';
-      final ownerName = b['flat']?['owner']?['name']?.toString().toLowerCase() ?? '';
+      final wing = b['flat']?['wing']?.toString().toLowerCase() ?? '';
+      final ownerName = (b['flat']?['owner']?['name'] ?? b['flat']?['ownerName'] ?? '').toString().toLowerCase();
       final query = _searchQuery.toLowerCase();
-      return flatNo.contains(query) || ownerName.contains(query);
+      return flatNo.contains(query) || ownerName.contains(query) || wing.contains(query);
     }).toList();
+
+    final bool isMultiMonthAll = monthEntries.length > 1 && activeMonthKey == 'ALL';
+    final String unitLabel = isMultiMonthAll ? 'Bill' : 'Flat';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -1742,7 +1848,7 @@ Society Management Committee''';
         onRefresh: () async => await stateProvider.fetchAdminBills(),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1771,7 +1877,7 @@ Society Management Committee''';
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '$unpaidCount ${unpaidCount == 1 ? 'Flat' : 'Flats'} Unpaid',
+                            '$unpaidCount $unitLabel${unpaidCount == 1 ? '' : 's'} Unpaid',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                           ),
                         ],
@@ -1801,7 +1907,7 @@ Society Management Committee''';
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '$paidCount ${paidCount == 1 ? 'Flat' : 'Flats'} Paid',
+                            '$paidCount $unitLabel${paidCount == 1 ? '' : 's'} Paid',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                           ),
                         ],
@@ -2009,10 +2115,10 @@ Society Management Committee''';
                     final flat = bill['flat'];
                     final owner = flat != null ? flat['owner'] : null;
                     final flatNo = flat != null ? flat['flatNumber'] ?? 'N/A' : 'N/A';
-                    final wing = flat != null ? flat['wing'] ?? 'General' : 'General';
+                    final wing = flat != null ? flat['wing'] ?? 'Main' : 'Main';
                     final floor = flat != null ? flat['floor']?.toString() ?? '' : '';
-                    final ownerName = owner != null ? owner['name'] ?? 'No Owner' : 'No Owner';
-                    final phone = owner != null ? owner['phone'] ?? '' : '';
+                    final ownerName = (owner != null ? owner['name'] : null) ?? (flat != null ? flat['ownerName'] : null) ?? 'No Owner';
+                    final phone = (owner != null ? owner['phone'] : null) ?? (flat != null ? flat['ownerPhone'] : null) ?? '';
 
                     final months = [
                       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'

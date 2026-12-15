@@ -94,4 +94,17 @@ class AuthService {
       if (residentType != null) 'residentType': residentType,
     });
   }
+
+  Future<Response> addFlatAccount({
+    required String flatId,
+    required String name,
+    required String phone,
+    String role = 'RESIDENT',
+  }) async {
+    return await _api.post('/admin/flats/$flatId/accounts', data: {
+      'name': name,
+      'phone': phone,
+      'role': role,
+    });
+  }
 }
