@@ -3168,7 +3168,7 @@ class AppStateProvider extends ChangeNotifier {
     final cleanWing = wing.trim().isNotEmpty ? wing.trim() : 'Main';
     final cleanRegNo = registrationNo.trim().isNotEmpty ? registrationNo.trim() : 'REG-$cleanFlatNo-$cleanWing';
 
-    if (syncBackend) {
+    if (syncBackend && _isAuthenticated) {
       try {
         final response = await _apiService.post('/admin/flats/manual-register', data: {
           'flatNumber': cleanFlatNo,
