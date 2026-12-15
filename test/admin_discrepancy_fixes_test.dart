@@ -227,7 +227,11 @@ void main() {
 
       expect(find.text('Edit Expense'), findsOneWidget);
       expect(find.text('5000'), findsOneWidget);
-      expect(find.text('Tanker refill'), findsOneWidget);
+      expect(find.text('Tanker refill'), findsWidgets);
+      expect(
+        find.byWidgetPredicate((w) => w is EditableText && w.controller.text == 'Tanker refill'),
+        findsOneWidget,
+      );
       expect(find.text('Save Changes'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
     });
