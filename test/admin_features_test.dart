@@ -52,12 +52,15 @@ void main() {
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
-      // Verify months only from September 2026 onwards (not August 2026)
+      // Verify months only from September 2026 up to November 2026 (completed prior month in Dec) in order
       expect(find.text('August 2026'), findsNothing);
+      expect(find.text('December 2026'), findsNothing);
       expect(find.text('September 2026'), findsOneWidget);
-      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('October 2026'), findsOneWidget);
+      expect(find.text('November 2026'), findsOneWidget);
       expect(find.text('Already Generated'), findsOneWidget);
-      expect(find.text('Ready'), findsWidgets);
+      expect(find.text('Ready'), findsOneWidget);
+      expect(find.text('Waiting Order'), findsOneWidget);
 
       // Expand optional breakdown preview
       await tester.tap(find.text('View Standard Bill Split (Optional)'));
@@ -79,13 +82,15 @@ void main() {
 
       final provider = AppStateProvider();
       provider.setAdminBillingMeta({
-        'registrationMonth': 12,
+        'registrationMonth': 11,
         'registrationYear': 2026,
         'currentMonth': 12,
         'currentYear': 2026,
+        'maxBillableMonth': 11,
+        'maxBillableYear': 2026,
         'defaultMaintenanceAmount': 3000,
         'generatedMonths': [
-          {'month': 12, 'year': 2026},
+          {'month': 11, 'year': 2026},
         ],
       });
 
@@ -102,9 +107,10 @@ void main() {
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
-      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('November 2026'), findsOneWidget);
+      expect(find.text('December 2026'), findsNothing);
       expect(find.text('Already Generated'), findsOneWidget);
-      expect(find.text('All available months are already generated. Nothing pending.'), findsOneWidget);
+      expect(find.textContaining('All completed months up to November 2026 are already generated.'), findsOneWidget);
 
       final genBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Generate for All Flats'));
       expect(genBtn.onPressed, isNull);

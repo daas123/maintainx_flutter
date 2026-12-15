@@ -186,7 +186,7 @@ void main() {
       expect(find.text('Lift / Elevator Service'), findsWidgets);
     });
 
-    testWidgets('AdminExpensesScreen allows editing any added expense even in billed months', (tester) async {
+    testWidgets('AdminExpensesScreen allows editing only unbilled current-month expenses and locks billed ones', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -209,6 +209,21 @@ void main() {
                 'year': 2026,
                 'date': 'Paid on Dec 15',
                 'isRecurring': false,
+                'isBilled': false,
+                'isEditable': true,
+              },
+              {
+                'id': 'exp-uuid-456',
+                'title': 'Housekeeping',
+                'subtitle': 'Nov cleaning',
+                'description': 'Nov cleaning',
+                'category': 'CLEANING',
+                'amount': '₹3,000',
+                'rawAmount': 3000,
+                'month': 11,
+                'year': 2026,
+                'date': 'Paid on Nov 20',
+                'isRecurring': false,
                 'isBilled': true,
                 'isEditable': false,
               },
@@ -219,6 +234,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
+      // Billed item displays lock badge; only the unbilled current-month item shows Edit
+      expect(find.text('Billed'), findsOneWidget);
       final editFinder = find.text('Edit');
       expect(editFinder, findsOneWidget);
       await tester.ensureVisible(editFinder);

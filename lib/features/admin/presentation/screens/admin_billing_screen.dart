@@ -53,7 +53,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     final int curMonth = (meta?['currentMonth'] as int?) ?? now.month;
     final int curYear = (meta?['currentYear'] as int?) ?? now.year;
 
+    // Bills generate only up to the latest COMPLETED month (e.g. in Dec -> Nov; in Jan -> Dec)
+    final int defaultMaxMonth = curMonth == 1 ? 12 : curMonth - 1;
+    final int defaultMaxYear = curMonth == 1 ? curYear - 1 : curYear;
+    final int maxMonth = (meta?['maxBillableMonth'] as int?) ?? defaultMaxMonth;
+    final int maxYear = (meta?['maxBillableYear'] as int?) ?? defaultMaxYear;
+
     final Set<String> generatedKeys = {};
+    int? latestGeneratedIdx;
     final dynamic metaGenerated = meta?['generatedMonths'];
     if (metaGenerated is List) {
       for (final item in metaGenerated) {
@@ -62,6 +69,10 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           final y = int.tryParse(item['year']?.toString() ?? '');
           if (m != null && y != null) {
             generatedKeys.add('$y-$m');
+            final gIdx = y * 12 + m;
+            if (latestGeneratedIdx == null || gIdx > latestGeneratedIdx) {
+              latestGeneratedIdx = gIdx;
+            }
           }
         }
       }
@@ -71,23 +82,41 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       final y = int.tryParse(b['year']?.toString() ?? '');
       if (m != null && y != null) {
         generatedKeys.add('$y-$m');
+        final gIdx = y * 12 + m;
+        if (latestGeneratedIdx == null || gIdx > latestGeneratedIdx) {
+          latestGeneratedIdx = gIdx;
+        }
       }
     }
 
     final int minIdx = regYear * 12 + regMonth;
-    final int maxIdx = curYear * 12 + curMonth;
-    final int startIdx = minIdx <= maxIdx ? minIdx : maxIdx;
+    final int maxIdx = maxYear * 12 + maxMonth;
+    if (maxIdx < minIdx) return [];
+
+    int expectedNextIdx;
+    final int? metaNextM = meta?['nextBillableMonth'] as int?;
+    final int? metaNextY = meta?['nextBillableYear'] as int?;
+    if (metaNextM != null && metaNextY != null) {
+      expectedNextIdx = metaNextY * 12 + metaNextM;
+    } else if (latestGeneratedIdx != null) {
+      expectedNextIdx = latestGeneratedIdx >= minIdx ? latestGeneratedIdx + 1 : minIdx;
+    } else {
+      expectedNextIdx = minIdx;
+    }
 
     final List<Map<String, dynamic>> result = [];
-    for (int idx = maxIdx; idx >= startIdx; idx--) {
+    for (int idx = maxIdx; idx >= minIdx; idx--) {
       final int y = (idx - 1) ~/ 12;
       final int m = ((idx - 1) % 12) + 1;
+      final bool isGenerated = generatedKeys.contains('$y-$m');
+      final bool isNextInOrder = !isGenerated && idx == expectedNextIdx;
       result.add({
         'month': m,
         'year': y,
         'label': '${_fullMonthNames[m - 1]} $y',
         'shortLabel': '${_shortMonthNames[m - 1]} $y',
-        'isGenerated': generatedKeys.contains('$y-$m'),
+        'isGenerated': isGenerated,
+        'isNextInOrder': isNextInOrder,
       });
     }
     return result;
@@ -95,8 +124,21 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
 
   void _showGenerateBillsDialog() {
     final state = Provider.of<AppStateProvider>(context, listen: false);
+    final now = DateTime.now();
+    final meta = state.adminBillingMeta;
+    final int curMonth = (meta?['currentMonth'] as int?) ?? now.month;
+    final int curYear = (meta?['currentYear'] as int?) ?? now.year;
+    final int maxMonth = (meta?['maxBillableMonth'] as int?) ?? (curMonth == 1 ? 12 : curMonth - 1);
+    final int maxYear = (meta?['maxBillableYear'] as int?) ?? (curMonth == 1 ? curYear - 1 : curYear);
+    final int nextCalMonth = curMonth == 12 ? 1 : curMonth + 1;
+    final int nextCalYear = curMonth == 12 ? curYear + 1 : curYear;
+
+    final String curLabel = '${_fullMonthNames[curMonth - 1]} $curYear';
+    final String maxLabel = '${_fullMonthNames[maxMonth - 1]} $maxYear';
+    final String nextCalLabel = '${_fullMonthNames[nextCalMonth - 1]} $nextCalYear';
+
     final eligibleMonths = _buildEligibleMonths(state);
-    final ungenerated = eligibleMonths.where((m) => m['isGenerated'] != true).toList();
+    final ungenerated = eligibleMonths.where((m) => m['isNextInOrder'] == true).toList();
 
     int? selectedMonth = ungenerated.isNotEmpty ? ungenerated.first['month'] as int : null;
     int? selectedYear = ungenerated.isNotEmpty ? ungenerated.first['year'] as int : null;
@@ -154,7 +196,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
                         ),
                         child: Text(
-                          'Bills start from $regLabel (registration month). Each month can only be generated once.',
+                          eligibleMonths.isEmpty
+                              ? 'Billing starts after your registration month ends. $curLabel bills unlock in $nextCalLabel.'
+                              : 'Bills generate in order from $regLabel up to $maxLabel. $curLabel bills unlock in $nextCalLabel.',
                           style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 13,
@@ -174,13 +218,15 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         final int y = item['year'] as int;
                         final String label = item['label'] as String;
                         final bool isGenerated = item['isGenerated'] == true;
-                        final bool isSelected = !isGenerated && selectedMonth == m && selectedYear == y;
+                        final bool isNextInOrder = item['isNextInOrder'] == true;
+                        final bool isOrderLocked = !isGenerated && !isNextInOrder;
+                        final bool isSelected = isNextInOrder && selectedMonth == m && selectedYear == y;
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(12),
-                            onTap: isGenerated
+                            onTap: !isNextInOrder
                                 ? null
                                 : () {
                                     setDialogState(() {
@@ -191,12 +237,12 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               decoration: BoxDecoration(
-                                color: isGenerated
+                                color: (isGenerated || isOrderLocked)
                                     ? AppColors.background
                                     : (isSelected ? AppColors.primaryLight.withValues(alpha: 0.55) : Colors.white),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: isGenerated
+                                  color: (isGenerated || isOrderLocked)
                                       ? AppColors.border
                                       : (isSelected ? AppColors.primary : AppColors.border),
                                   width: isSelected ? 1.8 : 1,
@@ -207,10 +253,14 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                   Icon(
                                     isGenerated
                                         ? Icons.check_circle
-                                        : (isSelected ? Icons.radio_button_checked : Icons.radio_button_off),
+                                        : isOrderLocked
+                                            ? Icons.lock_clock
+                                            : (isSelected ? Icons.radio_button_checked : Icons.radio_button_off),
                                     color: isGenerated
                                         ? AppColors.success
-                                        : (isSelected ? AppColors.primary : AppColors.textTertiary),
+                                        : isOrderLocked
+                                            ? AppColors.textTertiary
+                                            : (isSelected ? AppColors.primary : AppColors.textTertiary),
                                     size: 22,
                                   ),
                                   const SizedBox(width: 12),
@@ -220,22 +270,34 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,
-                                        color: isGenerated ? AppColors.textSecondary : AppColors.textPrimary,
+                                        color: (isGenerated || isOrderLocked) ? AppColors.textSecondary : AppColors.textPrimary,
                                       ),
                                     ),
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: isGenerated ? AppColors.successLight : AppColors.primaryLight,
+                                      color: isGenerated
+                                          ? AppColors.successLight
+                                          : isOrderLocked
+                                              ? AppColors.background
+                                              : AppColors.primaryLight,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      isGenerated ? 'Already Generated' : 'Ready',
+                                      isGenerated
+                                          ? 'Already Generated'
+                                          : isOrderLocked
+                                              ? 'Waiting Order'
+                                              : 'Ready',
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.bold,
-                                        color: isGenerated ? AppColors.success : AppColors.primary,
+                                        color: isGenerated
+                                            ? AppColors.success
+                                            : isOrderLocked
+                                                ? AppColors.textTertiary
+                                                : AppColors.primary,
                                       ),
                                     ),
                                   ),
@@ -253,14 +315,16 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                             color: AppColors.successLight,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
-                              Icon(Icons.verified_rounded, color: AppColors.success, size: 22),
-                              SizedBox(width: 10),
+                              const Icon(Icons.verified_rounded, color: AppColors.success, size: 22),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'All available months are already generated. Nothing pending.',
-                                  style: TextStyle(
+                                  eligibleMonths.isEmpty
+                                      ? '$curLabel is in progress. Bills generate after month end in $nextCalLabel.'
+                                      : 'All completed months up to $maxLabel are already generated. $curLabel opens in $nextCalLabel.',
+                                  style: const TextStyle(
                                     color: AppColors.success,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
