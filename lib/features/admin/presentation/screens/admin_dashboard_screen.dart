@@ -5,6 +5,7 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -124,7 +125,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   children: [
                     Row(
                       children: [
-                        Expanded(
+                        Flexible(
                           child: Text(
                             'Flat ${activeFlat.flatNo}',
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -133,20 +134,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                          ),
-                          child: const Text(
-                            'ADMIN ⚡',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                        const SizedBox(width: 4),
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                              ),
+                              child: const Text(
+                                'ADMIN ⚡',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -196,7 +204,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 );
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: EdgeInsets.symmetric(
+                  horizontal: MediaQuery.sizeOf(context).width < 400 ? 8 : 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
@@ -211,13 +222,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.home_rounded, color: AppColors.primary, size: 16),
-                    SizedBox(width: 5),
+                  children: [
+                    const Icon(Icons.home_rounded, color: AppColors.primary, size: 15),
+                    const SizedBox(width: 4),
                     Text(
                       'Resident View',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: MediaQuery.sizeOf(context).width < 400 ? 10.5 : 11.5,
                         fontWeight: FontWeight.bold,
                         color: AppColors.primary,
                       ),
@@ -980,7 +991,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (modalCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [
+            flatNoController,
+            wingController,
+            nameController,
+            phoneController,
+            regNoController,
+          ],
+          child: StatefulBuilder(
           builder: (sheetCtx, setModalState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -1359,15 +1378,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      flatNoController.dispose();
-      wingController.dispose();
-      nameController.dispose();
-      phoneController.dispose();
-      regNoController.dispose();
-    });
+    );
   }
 
   Widget _buildPendingApprovalsBanner(BuildContext context, int count) {

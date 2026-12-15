@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 import 'package:maintain_x/models/committee_member.dart';
 
@@ -1329,7 +1330,9 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [titleController, descController],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -1448,12 +1451,10 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      titleController.dispose();
-      descController.dispose();
-    });
+    );
   }
 
   // ─── Tab 3: Rules Manager ───────────────────────────────────────────────────
@@ -1626,7 +1627,9 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [titleController, descController],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -1725,11 +1728,9 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      titleController.dispose();
-      descController.dispose();
-    });
+    );
   }
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/network/api_service.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminExpensesScreen extends StatefulWidget {
   const AdminExpensesScreen({super.key});
@@ -151,7 +152,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [amountController, descController],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -365,12 +368,10 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      amountController.dispose();
-      descController.dispose();
-    });
+    );
   }
 
   void _showEditExpenseBottomSheet(dynamic item) {
@@ -398,7 +399,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [amountController, descController],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -641,12 +644,10 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      amountController.dispose();
-      descController.dispose();
-    });
+    );
   }
 
   void _showAddIncomeBottomSheet({dynamic existingItem}) {
@@ -681,7 +682,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [titleController, amountController, payerController, notesController],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             return Padding(
               padding: EdgeInsets.only(
@@ -969,14 +972,10 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      titleController.dispose();
-      amountController.dispose();
-      payerController.dispose();
-      notesController.dispose();
-    });
+    );
   }
 
   @override

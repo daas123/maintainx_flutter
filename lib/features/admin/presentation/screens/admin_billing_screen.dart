@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminBillingScreen extends StatefulWidget {
   const AdminBillingScreen({super.key});
@@ -116,7 +117,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [amountController],
+          child: StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             final double previewAmt = double.tryParse(amountController.text.trim()) ?? 0;
 
@@ -415,9 +418,10 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
               ],
             );
           },
+        ),
         );
       },
-    ).whenComplete(() => amountController.dispose());
+    );
   }
 
   Widget _buildBreakdownLine(String label, int amount) {
@@ -464,7 +468,16 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [
+            baseCtrl,
+            fineCtrl,
+            fineReasonCtrl,
+            deductionCtrl,
+            deductionReasonCtrl,
+            lateFeeCtrl,
+          ],
+          child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             final b = double.tryParse(baseCtrl.text.trim()) ?? 0.0;
             final f = double.tryParse(fineCtrl.text.trim()) ?? 0.0;
@@ -731,16 +744,10 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
               ),
             );
           },
+        ),
         );
       },
-    ).whenComplete(() {
-      baseCtrl.dispose();
-      fineCtrl.dispose();
-      fineReasonCtrl.dispose();
-      deductionCtrl.dispose();
-      deductionReasonCtrl.dispose();
-      lateFeeCtrl.dispose();
-    });
+    );
   }
 
   void _showChangeBillStatusDialog(dynamic bill, String targetStatus) {
@@ -768,7 +775,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       barrierDismissible: false,
       builder: (ctx) {
         dialogContext = ctx;
-        return StatefulBuilder(
+        return AutoDisposeScope(
+          resources: [reasonController],
+          child: StatefulBuilder(
           builder: (ctx, setDialogState) {
             final text = reasonController.text.trim();
             final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
@@ -1054,9 +1063,10 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
               ],
             );
           },
+        ),
         );
       },
-    ).whenComplete(() => reasonController.dispose());
+    );
   }
 
   void _showBillAuditLogsBottomSheet(dynamic bill) {

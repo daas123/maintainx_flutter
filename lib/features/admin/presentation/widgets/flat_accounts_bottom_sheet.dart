@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class FlatAccountsBottomSheet extends StatefulWidget {
   final Map<String, dynamic> flat;
@@ -27,7 +28,9 @@ class FlatAccountsBottomSheet extends StatefulWidget {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => AutoDisposeScope(
+        resources: [nameCtrl, phoneCtrl],
+        child: StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           title: Text('Update Owner — Flat $flatNo ($wing)'),
           content: SingleChildScrollView(
@@ -119,10 +122,8 @@ class FlatAccountsBottomSheet extends StatefulWidget {
           ],
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      phoneCtrl.dispose();
-    });
+      ),
+    );
   }
 
   @override
@@ -826,7 +827,9 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => AutoDisposeScope(
+        resources: [nameCtrl, phoneCtrl],
+        child: StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           title: Text('Add Account to Flat $flatNo ($wing)'),
           content: SingleChildScrollView(
@@ -932,9 +935,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
           ],
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      phoneCtrl.dispose();
-    });
+      ),
+    );
   }
 }
