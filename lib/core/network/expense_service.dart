@@ -44,12 +44,16 @@ class ExpenseService {
     String? category,
     double? amount,
     String? description,
+    int? month,
+    int? year,
     bool? isRecurring,
   }) async {
     return await _api.put('/admin/expenses/$id', data: {
       if (category != null) 'category': category,
       if (amount != null) 'amount': amount,
       if (description != null) 'description': description,
+      if (month != null) 'month': month,
+      if (year != null) 'year': year,
       if (isRecurring != null) 'isRecurring': isRecurring,
     });
   }

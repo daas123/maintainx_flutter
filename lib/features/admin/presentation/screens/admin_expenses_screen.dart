@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +8,8 @@ import 'package:maintain_x/core/network/api_service.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminExpensesScreen extends StatefulWidget {
-  const AdminExpensesScreen({super.key});
+  final List<dynamic>? initialExpenses;
+  const AdminExpensesScreen({super.key, this.initialExpenses});
 
   @override
   State<AdminExpensesScreen> createState() => _AdminExpensesScreenState();
@@ -29,6 +31,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
   @override
   void initState() {
     super.initState();
+    if (widget.initialExpenses != null) {
+      _expenses = List<dynamic>.from(widget.initialExpenses!);
+    }
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
@@ -375,18 +380,24 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
   }
 
   void _showEditExpenseBottomSheet(dynamic item) {
+    final now = DateTime.now();
     String selectedCategory = (item['category'] ?? 'OTHER').toString().toUpperCase();
     if (!['CLEANING', 'ELECTRICITY', 'WATER', 'SECURITY', 'LIFT', 'AMC', 'REPAIRS', 'OTHER'].contains(selectedCategory)) {
       selectedCategory = 'OTHER';
     }
+    int selectedMonth = int.tryParse(item['month']?.toString() ?? '') ?? now.month;
+    if (selectedMonth < 1 || selectedMonth > 12) selectedMonth = now.month;
+    int selectedYear = int.tryParse(item['year']?.toString() ?? '') ?? now.year;
+    final yearOptions = <int>{now.year - 1, now.year, now.year + 1, selectedYear}.toList()..sort();
     bool isRecurring = item['isRecurring'] == true;
+    bool isSaving = false;
     final messenger = ScaffoldMessenger.of(this.context);
     String? inlineError;
 
     final rawAmt = item['rawAmount']?.toString() ??
         item['amount'].toString().replaceAll(RegExp(r'[^0-9.]'), '');
     final TextEditingController amountController = TextEditingController(text: rawAmt);
-    final existingDesc = item['description']?.toString().isNotEmpty == true
+    final existingDesc = item['description'] != null
         ? item['description'].toString()
         : (item['subtitle']?.toString() ?? '');
     final TextEditingController descController = TextEditingController(text: existingDesc);
@@ -403,6 +414,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
           resources: [amountController, descController],
           child: StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
+            final bool isBilledPeriod = item['isBilled'] == true;
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
@@ -430,7 +442,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: isSaving ? null : () => Navigator.pop(sheetCtx),
                         ),
                       ],
                     ),
@@ -440,18 +452,24 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.successLight.withValues(alpha: 0.5),
+                        color: (isBilledPeriod ? Colors.amber : AppColors.successLight).withValues(alpha: isBilledPeriod ? 0.14 : 0.5),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+                        border: Border.all(color: (isBilledPeriod ? Colors.amber.shade700 : AppColors.success).withValues(alpha: 0.3)),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.check_circle_outline, color: AppColors.success, size: 16),
-                          SizedBox(width: 8),
+                          Icon(
+                            isBilledPeriod ? Icons.info_outline : Icons.check_circle_outline,
+                            color: isBilledPeriod ? Colors.amber.shade800 : AppColors.success,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Current Month (Unbilled): You can adjust or delete this expense before maintenance bills are generated.',
-                              style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
+                              isBilledPeriod
+                                  ? 'Billed Period: Maintenance bills already exist for this month. Edits update the society expense ledger.'
+                                  : 'Adjust category, amount, description, period, or recurring schedule for this expense.',
+                              style: const TextStyle(fontSize: 11, color: AppColors.textPrimary),
                             ),
                           ),
                         ],
@@ -478,7 +496,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                         DropdownMenuItem(value: 'REPAIRS', child: Text('Repairs & Plumbing')),
                         DropdownMenuItem(value: 'OTHER', child: Text('Other Miscellaneous')),
                       ],
-                      onChanged: (val) {
+                      onChanged: isSaving ? null : (val) {
                         if (val != null) setSheetState(() => selectedCategory = val);
                       },
                     ),
@@ -487,6 +505,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     const SizedBox(height: 6),
                     TextField(
                       controller: amountController,
+                      enabled: !isSaving,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
                         hintText: 'Enter expense amount',
@@ -500,6 +519,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     const SizedBox(height: 6),
                     TextField(
                       controller: descController,
+                      enabled: !isSaving,
                       decoration: InputDecoration(
                         hintText: 'e.g., Common area lighting or lift repair',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -507,9 +527,64 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                       ),
                     ),
                     const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Month', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<int>(
+                                value: selectedMonth,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                items: List.generate(12, (idx) {
+                                  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                  return DropdownMenuItem(value: idx + 1, child: Text(names[idx]));
+                                }),
+                                onChanged: isSaving ? null : (val) {
+                                  if (val != null) setSheetState(() => selectedMonth = val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Year', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<int>(
+                                value: selectedYear,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                items: yearOptions.map((y) {
+                                  return DropdownMenuItem(value: y, child: Text(y.toString()));
+                                }).toList(),
+                                onChanged: isSaving ? null : (val) {
+                                  if (val != null) setSheetState(() => selectedYear = val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     _buildRecurringToggleCard(
                       value: isRecurring,
-                      onChanged: (val) => setSheetState(() => isRecurring = val),
+                      onChanged: (val) {
+                        if (!isSaving) setSheetState(() => isRecurring = val);
+                      },
                       accentColor: AppColors.primary,
                       subtitle: 'Auto-renews monthly (turn off to stop repeating in future months)',
                     ),
@@ -526,12 +601,12 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                       children: [
                         // Delete Button
                         OutlinedButton.icon(
-                          onPressed: () async {
+                          onPressed: isSaving ? null : () async {
                             final confirm = await showDialog<bool>(
                               context: sheetCtx,
                               builder: (dCtx) => AlertDialog(
                                 title: const Text('Delete Expense?'),
-                                content: const Text('Are you sure you want to delete this unbilled expense? This action cannot be undone.'),
+                                content: const Text('Are you sure you want to permanently delete this expense? This action cannot be undone.'),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(dCtx, false),
@@ -547,30 +622,47 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                             );
 
                             if (confirm == true) {
-                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                              if (!mounted) return;
-                              setState(() => _isLoading = true);
+                              if (!sheetCtx.mounted) return;
+                              setSheetState(() {
+                                isSaving = true;
+                                inlineError = null;
+                              });
                               try {
                                 final res = await _api.delete('/admin/expenses/${item['id']}');
                                 if (res.data != null && res.data['success'] == true) {
+                                  if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                                   if (mounted) {
                                     messenger.showSnackBar(
                                       const SnackBar(content: Text('Expense deleted successfully!'), backgroundColor: AppColors.success),
                                     );
+                                    await _loadExpenses(monthName: _selectedMonthStr, year: _selectedYear);
+                                    if (mounted) {
+                                      await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
+                                    }
                                   }
-                                  await _loadExpenses(monthName: _selectedMonthStr);
-                                  if (mounted) {
-                                    await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
+                                } else {
+                                  if (sheetCtx.mounted) {
+                                    setSheetState(() {
+                                      isSaving = false;
+                                      inlineError = res.data?['message']?.toString() ?? 'Failed to delete expense.';
+                                    });
                                   }
                                 }
                               } catch (e) {
-                                if (mounted) {
+                                String errMsg = 'Failed to delete expense.';
+                                if (e is DioException && e.response?.data is Map) {
+                                  errMsg = e.response?.data['message']?.toString() ?? errMsg;
+                                }
+                                if (sheetCtx.mounted) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    inlineError = errMsg;
+                                  });
+                                } else if (mounted) {
                                   messenger.showSnackBar(
-                                    const SnackBar(content: Text('Failed to delete expense.'), backgroundColor: AppColors.error),
+                                    SnackBar(content: Text(errMsg), backgroundColor: AppColors.error),
                                   );
                                 }
-                              } finally {
-                                if (mounted) setState(() => _isLoading = false);
                               }
                             }
                           },
@@ -587,7 +679,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                         // Save Button
                         Expanded(
                           child: ElevatedButton(
-                            onPressed: () async {
+                            onPressed: isSaving ? null : () async {
                               final amt = double.tryParse(amountController.text.trim());
                               final desc = descController.text.trim();
                               if (amt == null || amt <= 0) {
@@ -595,37 +687,60 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                 return;
                               }
 
-                              Navigator.pop(sheetCtx);
-                              if (!mounted) return;
-                              setState(() => _isLoading = true);
+                              setSheetState(() {
+                                isSaving = true;
+                                inlineError = null;
+                              });
 
                               try {
                                 final res = await _api.put('/admin/expenses/${item['id']}', data: {
                                   'category': selectedCategory,
                                   'amount': amt,
                                   'description': desc,
+                                  'month': selectedMonth,
+                                  'year': selectedYear,
                                   'isRecurring': isRecurring,
                                 });
 
                                 if (res.data != null && res.data['success'] == true) {
+                                  if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                                   if (mounted) {
                                     messenger.showSnackBar(
                                       const SnackBar(content: Text('Expense updated successfully!'), backgroundColor: AppColors.success),
                                     );
+                                    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                    final targetMonthStr = '${months[selectedMonth - 1]} $selectedYear';
+                                    await _loadExpenses(
+                                      monthName: _selectedYear != null ? null : targetMonthStr,
+                                      year: _selectedYear,
+                                    );
+                                    if (mounted) {
+                                      await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
+                                    }
                                   }
-                                  await _loadExpenses(monthName: _selectedMonthStr);
-                                  if (mounted) {
-                                    await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
+                                } else {
+                                  if (sheetCtx.mounted) {
+                                    setSheetState(() {
+                                      isSaving = false;
+                                      inlineError = res.data?['message']?.toString() ?? 'Failed to update expense.';
+                                    });
                                   }
                                 }
                               } catch (e) {
-                                if (mounted) {
+                                String errMsg = 'Failed to update expense.';
+                                if (e is DioException && e.response?.data is Map) {
+                                  errMsg = e.response?.data['message']?.toString() ?? errMsg;
+                                }
+                                if (sheetCtx.mounted) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    inlineError = errMsg;
+                                  });
+                                } else if (mounted) {
                                   messenger.showSnackBar(
-                                    const SnackBar(content: Text('Failed to update expense.'), backgroundColor: AppColors.error),
+                                    SnackBar(content: Text(errMsg), backgroundColor: AppColors.error),
                                   );
                                 }
-                              } finally {
-                                if (mounted) setState(() => _isLoading = false);
                               }
                             },
                             style: ElevatedButton.styleFrom(
@@ -634,7 +749,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            child: isSaving
+                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                : const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                           ),
                         ),
                       ],
@@ -1277,54 +1394,49 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
                                         ),
                                         const SizedBox(height: 4),
-                                        if (item['isEditable'] == true)
-                                          InkWell(
-                                            onTap: () => _showEditExpenseBottomSheet(item),
-                                            borderRadius: BorderRadius.circular(6),
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: AppColors.primary.withValues(alpha: 0.1),
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          alignment: WrapAlignment.end,
+                                          children: [
+                                            if (item['isBilled'] == true)
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.background,
+                                                  borderRadius: BorderRadius.circular(4),
+                                                ),
+                                                child: const Text(
+                                                  'Billed',
+                                                  style: TextStyle(fontSize: 9.5, color: AppColors.textTertiary, fontWeight: FontWeight.bold),
+                                                ),
                                               ),
-                                              child: const Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(Icons.edit_outlined, size: 11, color: AppColors.primary),
-                                                  SizedBox(width: 3),
-                                                  Text(
-                                                    'Edit',
-                                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          )
-                                        else
-                                          Tooltip(
-                                            message: item['isBilled'] == true
-                                                ? 'Locked: Already billed in maintenance bills'
-                                                : 'Locked: Past period expense',
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: AppColors.background,
-                                                borderRadius: BorderRadius.circular(4),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(Icons.lock_outline, size: 10, color: AppColors.textTertiary),
-                                                  const SizedBox(width: 3),
-                                                  Text(
-                                                    item['isBilled'] == true ? 'Billed' : 'Locked',
-                                                    style: const TextStyle(fontSize: 9.5, color: AppColors.textTertiary, fontWeight: FontWeight.bold),
-                                                  ),
-                                                ],
+                                            InkWell(
+                                              onTap: () => _showEditExpenseBottomSheet(item),
+                                              borderRadius: BorderRadius.circular(6),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.primary.withValues(alpha: 0.1),
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(Icons.edit_outlined, size: 11, color: AppColors.primary),
+                                                    SizedBox(width: 3),
+                                                    Text(
+                                                      'Edit',
+                                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                          ),
+                                          ],
+                                        ),
                                       ],
                                     ),
                                   ],

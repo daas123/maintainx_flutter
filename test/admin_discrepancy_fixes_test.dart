@@ -185,5 +185,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Lift / Elevator Service'), findsWidgets);
     });
+
+    testWidgets('AdminExpensesScreen allows editing any added expense even in billed months', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+
+      await tester.pumpWidget(
+        _wrap(
+          const AdminExpensesScreen(
+            initialExpenses: [
+              {
+                'id': 'exp-uuid-123',
+                'title': 'Water Supply',
+                'subtitle': 'Tanker refill',
+                'description': 'Tanker refill',
+                'category': 'WATER',
+                'amount': '₹5,000',
+                'rawAmount': 5000,
+                'month': 12,
+                'year': 2026,
+                'date': 'Paid on Dec 15',
+                'isRecurring': false,
+                'isBilled': true,
+                'isEditable': false,
+              },
+            ],
+          ),
+          provider,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final editFinder = find.text('Edit');
+      expect(editFinder, findsOneWidget);
+      await tester.ensureVisible(editFinder);
+      await tester.tap(editFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Expense'), findsOneWidget);
+      expect(find.text('5000'), findsOneWidget);
+      expect(find.text('Tanker refill'), findsOneWidget);
+      expect(find.text('Save Changes'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+    });
   });
 }
