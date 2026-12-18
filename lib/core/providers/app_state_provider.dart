@@ -512,6 +512,7 @@ class AppStateProvider extends ChangeNotifier {
 
           _flats.add(
             UserFlat(
+              societyId: f['societyId'] != null ? int.tryParse(f['societyId'].toString()) : null,
               flatId: f['flatId']?.toString(),
               flatNo: f['flatNo'] ?? 'N/A',
               wing: f['wing']?.toString() ?? 'Main',
@@ -530,6 +531,9 @@ class AppStateProvider extends ChangeNotifier {
               pendingMemberRequestsCount: int.tryParse(f['pendingMemberRequestsCount']?.toString() ?? '0') ?? 0,
               ownerPhone: f['ownerPhone']?.toString(),
               ownerName: f['ownerName']?.toString(),
+              role: f['role']?.toString() ?? 'OWNER',
+              committeeRole: f['committeeRole']?.toString() ?? 'SOCIETY_MEMBER',
+              isBuildingAdmin: f['isBuildingAdmin'] == true,
               currentDues: f['currentDues'] ?? '₹0',
               arrears: f['arrears'] ?? '₹0',
               arrearsMonth: f['arrearsMonth'] ?? '',
@@ -557,6 +561,13 @@ class AppStateProvider extends ChangeNotifier {
           resolvedIdx = _flats.indexWhere((f) => f.approvalStatus == 'APPROVED');
         }
         _activeFlatIndex = resolvedIdx >= 0 ? resolvedIdx : 0;
+
+        if (_activeFlatIndex >= 0 &&
+            _activeFlatIndex < _flats.length &&
+            _flats[_activeFlatIndex].isBuildingAdmin) {
+          _isUserAdmin = true;
+        }
+        notifyListeners();
 
         // Trigger real database fetches immediately
         fetchDashboard();
@@ -1332,6 +1343,37 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   List<UserFlat> get flats => List.unmodifiable(_flats);
+
+  /// Unique approved buildings/flats where the current user holds Building Admin rights.
+  List<UserFlat> get adminBuildingFlats {
+    final seen = <String>{};
+    final List<UserFlat> list = [];
+    for (final f in _flats) {
+      if (f.approvalStatus != 'APPROVED' || !f.isBuildingAdmin) continue;
+      final key = f.societyId != null ? 'soc-${f.societyId}' : f.buildingName;
+      if (seen.add(key)) {
+        list.add(f);
+      }
+    }
+    if (list.isEmpty && _isUserAdmin && _flats.isNotEmpty) {
+      final current = activeFlat;
+      if (current.approvalStatus == 'APPROVED') {
+        list.add(current);
+      }
+    }
+    return list;
+  }
+
+  /// True if the user is Admin of the active flat OR any connected building.
+  bool get hasAnyAdminAccess => _isUserAdmin || adminBuildingFlats.isNotEmpty;
+
+  /// Returns the active building if it has Admin access, otherwise the first Admin building.
+  UserFlat get adminActiveFlat {
+    final current = activeFlat;
+    if (current.isBuildingAdmin || _isUserAdmin) return current;
+    final admins = adminBuildingFlats;
+    return admins.isNotEmpty ? admins.first : current;
+  }
 
   bool get hasApprovedFlat => _flats.any((f) => f.approvalStatus == 'APPROVED');
 
@@ -2490,6 +2532,33 @@ class AppStateProvider extends ChangeNotifier {
   void setAdminMode(bool value) {
     _isAdminMode = value;
     notifyListeners();
+  }
+
+  /// Switches active flat context to an Admin building (for multi-building admins
+  /// or switching from a resident-only building into an administered building) and activates Admin Mode.
+  Future<bool> switchToAdminBuilding(UserFlat targetFlat) async {
+    int idx = -1;
+    if (targetFlat.flatId != null) {
+      idx = _flats.indexWhere((f) => f.flatId == targetFlat.flatId);
+    }
+    if (idx < 0 && targetFlat.societyId != null) {
+      idx = _flats.indexWhere(
+        (f) => f.societyId == targetFlat.societyId && f.isBuildingAdmin,
+      );
+    }
+    if (idx < 0) {
+      idx = _flats.indexOf(targetFlat);
+    }
+    if (idx >= 0 && idx != _activeFlatIndex) {
+      await switchActiveFlat(idx);
+    }
+    if (_isUserAdmin || targetFlat.isBuildingAdmin) {
+      _isUserAdmin = true;
+      _isAdminMode = true;
+      notifyListeners();
+      return true;
+    }
+    return false;
   }
 
   void setAdminBills(List<dynamic> bills) {

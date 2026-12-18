@@ -7,6 +7,8 @@ import 'package:maintain_x/features/admin/presentation/screens/admin_billing_scr
 import 'package:maintain_x/features/admin/presentation/screens/admin_controls_screen.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_expenses_screen.dart';
+import 'package:maintain_x/features/profile/presentation/screens/profile_screen.dart';
+import 'package:maintain_x/models/user_flat.dart';
 
 Widget _wrap(Widget child, AppStateProvider provider) {
   return ChangeNotifierProvider<AppStateProvider>.value(
@@ -251,6 +253,83 @@ void main() {
       );
       expect(find.text('Save Changes'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
+    });
+
+    testWidgets('Admin mode top bar displays Building Name and switches across multiple Admin buildings', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      UserFlat makeFlat({
+        required int societyId,
+        required String flatId,
+        required String flatNo,
+        required String buildingName,
+        required bool isAdmin,
+      }) {
+        return UserFlat(
+          societyId: societyId,
+          flatId: flatId,
+          flatNo: flatNo,
+          wing: 'A',
+          buildingName: buildingName,
+          buildingCode: 'CODE$societyId',
+          city: 'Mumbai',
+          dues: '₹0',
+          dueDateText: 'No Outstanding Dues',
+          status: 'Paid',
+          approvalStatus: 'APPROVED',
+          isPrimaryOwner: true,
+          isBuildingAdmin: isAdmin,
+          expenses: const [],
+          notices: const [],
+          rules: const [],
+          activities: const [],
+          notifications: const [],
+          paymentHistory: const [],
+          currentDues: '₹0',
+          arrears: '₹0',
+          arrearsMonth: '',
+        );
+      }
+
+      final provider = AppStateProvider();
+      provider.setFlatsForTest([
+        makeFlat(societyId: 5, flatId: 'f-pearl', flatNo: '304', buildingName: 'Pearl aosis', isAdmin: false),
+        makeFlat(societyId: 6, flatId: 'f-almena', flatNo: 'S-701', buildingName: 'al meena apt', isAdmin: true),
+        makeFlat(societyId: 7, flatId: 'f-sun', flatNo: '101', buildingName: 'Sunshine Towers', isAdmin: true),
+      ], activeIndex: 1);
+      provider.setAdminMode(true);
+
+      // 1. AdminDashboardScreen shows active Building Name prominently in AppBar & Switcher sheet lists both Admin buildings
+      await tester.pumpWidget(_wrap(const AdminDashboardScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('al meena apt'), findsWidgets);
+
+      await tester.tap(find.text('al meena apt').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Switch Building / Portal'), findsOneWidget);
+      expect(find.text('ADMIN BUILDINGS (2)'), findsOneWidget);
+      expect(find.text('Sunshine Towers'), findsOneWidget);
+      expect(find.text('Pearl aosis'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      // 2. Sub-screens (Billing & Controls) also show the active Building Name in AppBar
+      await tester.pumpWidget(_wrap(const AdminBillingScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('al meena apt'), findsWidgets);
+
+      // 3. ProfileScreen shows Admin portal card & Building Admin badges even when active flat is non-admin (Pearl aosis)
+      provider.setFlatsForTest(provider.flats, activeIndex: 0);
+      provider.setAdminMode(false);
+      await tester.pumpWidget(_wrap(const ProfileScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(provider.hasAnyAdminAccess, isTrue);
+      expect(find.textContaining('Admin Portal'), findsWidgets);
+      expect(find.text('Building Admin'), findsNWidgets(2));
+      expect(find.text('Admin Console'), findsNWidgets(2));
     });
   });
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
@@ -116,23 +117,32 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         actions: [
-          if (stateProvider.isUserAdmin) ...[
+          if (stateProvider.hasAnyAdminAccess) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 22),
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () {
-                  stateProvider.setAdminMode(true);
+                onTap: () async {
+                  final adminFlats = stateProvider.adminBuildingFlats;
+                  if (adminFlats.length > 1 && !stateProvider.activeFlat.isBuildingAdmin) {
+                    showAdminBuildingSwitcherSheet(context, stateProvider);
+                    return;
+                  }
+                  await stateProvider.switchToAdminBuilding(stateProvider.adminActiveFlat);
+                  if (!context.mounted) return;
                   context.go('/admin/dashboard');
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Row(
-                        children: const [
-                          Icon(Icons.shield_rounded, color: Colors.white, size: 18),
-                          SizedBox(width: 10),
-                          Text(
-                            'Switched to Admin Portal',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                        children: [
+                          const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Switched to ${stateProvider.activeFlat.buildingName} Admin Portal',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),

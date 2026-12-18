@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
@@ -75,7 +76,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Admin Controls', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const AdminAppBarTitle(title: 'Admin Controls'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8.0),

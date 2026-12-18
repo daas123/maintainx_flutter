@@ -34,7 +34,7 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Role Switcher Card
-                if (provider.isUserAdmin)
+                if (provider.hasAnyAdminAccess)
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 20),
@@ -93,12 +93,16 @@ class ProfileScreen extends StatelessWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     provider.isAdminMode
-                                        ? 'Society billing, approvals, expenses & notices'
-                                        : 'Personal dues, maintenance tickets & utilities',
+                                        ? 'Managing ${activeFlat.buildingName} (${activeFlat.flatDisplayLabel})'
+                                        : (provider.adminBuildingFlats.isNotEmpty
+                                            ? 'Admin access: ${provider.adminBuildingFlats.map((f) => f.buildingName).join(', ')}'
+                                            : 'Personal dues, maintenance tickets & utilities'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: provider.isAdminMode
-                                          ? Colors.white.withValues(alpha: 0.8)
+                                          ? Colors.white.withValues(alpha: 0.85)
                                           : AppColors.textSecondary,
                                     ),
                                   ),
@@ -188,19 +192,23 @@ class ProfileScreen extends StatelessWidget {
                               Expanded(
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(9),
-                                  onTap: () {
-                                    if (!provider.isAdminMode) {
-                                      provider.setAdminMode(true);
+                                  onTap: () async {
+                                    if (!provider.isAdminMode || !activeFlat.isBuildingAdmin) {
+                                      await provider.switchToAdminBuilding(provider.adminActiveFlat);
+                                      if (!context.mounted) return;
                                       context.go('/admin/dashboard');
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         SnackBar(
                                           content: Row(
-                                            children: const [
-                                              Icon(Icons.shield_rounded, color: Colors.white, size: 18),
-                                              SizedBox(width: 10),
-                                              Text(
-                                                'Switched to Admin Portal',
-                                                style: TextStyle(fontWeight: FontWeight.bold),
+                                            children: [
+                                              const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Text(
+                                                  'Switched to ${provider.activeFlat.buildingName} Admin Portal',
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                                ),
                                               ),
                                             ],
                                           ),
@@ -360,7 +368,7 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${activeFlat.wing.toLowerCase() == 'main' ? '' : 'Wing ${activeFlat.wing} • '}Flat ${activeFlat.flatNo} • ${activeFlat.buildingName}',
+                        '${activeFlat.buildingName} • ${activeFlat.flatDisplayLabel}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 12,
@@ -533,17 +541,47 @@ class ProfileScreen extends StatelessWidget {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        flat.buildingName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                          color: AppColors.textPrimary,
-                                        ),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            flat.buildingName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                          if (flat.isBuildingAdmin && flat.approvalStatus == 'APPROVED')
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primaryLight,
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.shield_rounded, size: 11, color: AppColors.primary),
+                                                  SizedBox(width: 3),
+                                                  Text(
+                                                    'Building Admin',
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${flat.flatDisplayLabel} • ${flat.city}',
+                                        '${flat.flatDisplayLabel}${flat.city.isNotEmpty ? ' • ${flat.city}' : ''}',
                                         style: const TextStyle(
                                           color: AppColors.textSecondary,
                                           fontSize: 12,
@@ -630,22 +668,32 @@ class ProfileScreen extends StatelessWidget {
                               ],
                             ),
                             if (flat.approvalStatus == 'APPROVED' &&
-                                (flat.isPrimaryOwner ||
+                                (flat.isBuildingAdmin ||
+                                    flat.isPrimaryOwner ||
                                     provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
                                     flat.pendingMemberRequestsCount > 0)) ...[
                               const SizedBox(height: 12),
                               const Divider(height: 1),
                               const SizedBox(height: 10),
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  const Icon(Icons.manage_accounts_outlined, size: 16, color: AppColors.primary),
+                                  Icon(
+                                    flat.isBuildingAdmin && !flat.isPrimaryOwner
+                                        ? Icons.shield_outlined
+                                        : Icons.manage_accounts_outlined,
+                                    size: 16,
+                                    color: AppColors.primary,
+                                  ),
                                   const SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
                                       (provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
                                               flat.pendingMemberRequestsCount > 0)
                                           ? '${provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ? provider.flatPendingRequestsForFlat(flat.flatId).length : flat.pendingMemberRequestsCount} Pending Join Request(s)'
-                                          : 'Primary Owner • Manage Flat Access',
+                                          : (flat.isBuildingAdmin
+                                              ? 'Building Admin${flat.isPrimaryOwner ? ' • Primary Owner' : ''}'
+                                              : 'Primary Owner • Manage Flat Access'),
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -657,21 +705,52 @@ class ProfileScreen extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  OutlinedButton(
-                                    onPressed: () => FlatMembersBottomSheet.show(context, flat),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.primary,
-                                      side: const BorderSide(color: AppColors.primary),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    ),
-                                    child: const Text(
-                                      'Manage',
-                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                                    ),
+                                  const SizedBox(width: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    alignment: WrapAlignment.end,
+                                    children: [
+                                      if (flat.isBuildingAdmin)
+                                        ElevatedButton(
+                                          onPressed: () async {
+                                            await provider.switchToAdminBuilding(flat);
+                                            if (context.mounted) {
+                                              context.go('/admin/dashboard');
+                                            }
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppColors.primary,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                          child: const Text(
+                                            'Admin Console',
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      if (flat.isPrimaryOwner ||
+                                          provider.flatPendingRequestsForFlat(flat.flatId).isNotEmpty ||
+                                          flat.pendingMemberRequestsCount > 0)
+                                        OutlinedButton(
+                                          onPressed: () => FlatMembersBottomSheet.show(context, flat),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: AppColors.primary,
+                                            side: const BorderSide(color: AppColors.primary),
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                          child: const Text(
+                                            'Manage',
+                                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ),

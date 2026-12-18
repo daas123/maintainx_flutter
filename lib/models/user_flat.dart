@@ -244,6 +244,7 @@ class OutstandingDetail {
 }
 
 class UserFlat {
+  final int? societyId;
   final String? flatId;
   final String flatNo;
   final String wing;
@@ -262,6 +263,9 @@ class UserFlat {
   final int pendingMemberRequestsCount;
   final String? ownerPhone;
   final String? ownerName;
+  final String role; // 'OWNER', 'RESIDENT', 'TENANT', 'ADMIN'
+  final String committeeRole; // 'SOCIETY_MEMBER', 'CHAIRMAN', 'SECRETARY', 'TREASURER', 'COMMITTEE_MEMBER'
+  final bool isBuildingAdmin;
   final List<ExpenseItem> expenses;
   final List<NoticeItem> notices;
   final List<String> rules;
@@ -274,12 +278,17 @@ class UserFlat {
   final List<OutstandingDetail> outstandingDetails;
   final List<MaintenanceTicket> tickets;
 
-  String get flatDisplayLabel =>
-      wing.trim().isNotEmpty && wing.trim().toLowerCase() != 'main'
-          ? 'Flat $flatNo • Wing $wing'
-          : 'Flat $flatNo';
+  String get flatDisplayLabel {
+    if (flatNo.trim().toLowerCase() == 'admin' && wing.trim().toLowerCase() == 'main') {
+      return 'Building Admin';
+    }
+    return wing.trim().isNotEmpty && wing.trim().toLowerCase() != 'main'
+        ? 'Flat $flatNo • Wing $wing'
+        : 'Flat $flatNo';
+  }
 
   UserFlat({
+    this.societyId,
     this.flatId,
     required this.flatNo,
     this.wing = 'Main',
@@ -298,6 +307,9 @@ class UserFlat {
     this.pendingMemberRequestsCount = 0,
     this.ownerPhone,
     this.ownerName,
+    this.role = 'OWNER',
+    this.committeeRole = 'SOCIETY_MEMBER',
+    this.isBuildingAdmin = false,
     required this.expenses,
     required this.notices,
     required this.rules,
@@ -312,6 +324,7 @@ class UserFlat {
   });
 
   UserFlat copyWith({
+    int? societyId,
     String? flatId,
     String? flatNo,
     String? wing,
@@ -330,6 +343,9 @@ class UserFlat {
     int? pendingMemberRequestsCount,
     String? ownerPhone,
     String? ownerName,
+    String? role,
+    String? committeeRole,
+    bool? isBuildingAdmin,
     List<ExpenseItem>? expenses,
     List<NoticeItem>? notices,
     List<String>? rules,
@@ -343,6 +359,7 @@ class UserFlat {
     List<MaintenanceTicket>? tickets,
   }) {
     return UserFlat(
+      societyId: societyId ?? this.societyId,
       flatId: flatId ?? this.flatId,
       flatNo: flatNo ?? this.flatNo,
       wing: wing ?? this.wing,
@@ -361,6 +378,9 @@ class UserFlat {
       pendingMemberRequestsCount: pendingMemberRequestsCount ?? this.pendingMemberRequestsCount,
       ownerPhone: ownerPhone ?? this.ownerPhone,
       ownerName: ownerName ?? this.ownerName,
+      role: role ?? this.role,
+      committeeRole: committeeRole ?? this.committeeRole,
+      isBuildingAdmin: isBuildingAdmin ?? this.isBuildingAdmin,
       expenses: expenses ?? this.expenses,
       notices: notices ?? this.notices,
       rules: rules ?? this.rules,

@@ -22,9 +22,9 @@ class AdminLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppStateProvider>();
-    if (state.isAuthenticated && state.isSessionChecked && !state.isUserAdmin) {
+    if (state.isAuthenticated && state.isSessionChecked && !state.hasAnyAdminAccess) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && state.isAuthenticated && !state.isUserAdmin) {
+        if (context.mounted && state.isAuthenticated && !state.hasAnyAdminAccess) {
           state.setAdminMode(false);
           GoRouter.maybeOf(context)?.go('/dashboard');
         }

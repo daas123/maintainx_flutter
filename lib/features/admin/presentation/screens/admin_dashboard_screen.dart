@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
@@ -114,12 +115,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  Provider.of<AppStateProvider>(context, listen: false).setAdminMode(false);
-                  try {
-                    context.go('/profile');
-                  } catch (_) {}
-                },
+                onTap: () => showAdminBuildingSwitcherSheet(context, stateProvider),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -127,7 +123,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       children: [
                         Flexible(
                           child: Text(
-                            'Flat ${activeFlat.flatNo}',
+                            activeFlat.buildingName,
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -160,14 +156,41 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                       ],
                     ),
-                    Text(
-                      'Building Administrator Console',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w500,
+                    Row(
+                      children: [
+                        Text(
+                          activeFlat.flatNo.trim().toLowerCase() == 'admin'
+                              ? 'Building Admin'
+                              : 'Flat ${activeFlat.flatNo}',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        Text(
+                          ' • ',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            'Building Administrator Console',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
                           ),
+                        ),
+                        if (stateProvider.flats.length > 1 || stateProvider.adminBuildingFlats.length > 1)
+                          const Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 16,
+                            color: AppColors.primary,
+                          ),
+                      ],
                     ),
                   ],
                 ),

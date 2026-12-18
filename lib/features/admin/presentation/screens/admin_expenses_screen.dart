@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/network/api_service.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminExpensesScreen extends StatefulWidget {
@@ -1039,7 +1040,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Society Accounts', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const AdminAppBarTitle(title: 'Society Accounts'),
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppColors.primary,
