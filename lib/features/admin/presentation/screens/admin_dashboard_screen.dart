@@ -136,21 +136,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryLight,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                              ),
-                              child: const Text(
-                                'ADMIN ⚡',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                                  ),
+                                  child: const Text(
+                                    'ADMIN ⚡',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                if (stateProvider.flats.length > 1 || stateProvider.adminBuildingFlats.length > 1)
+                                  const Icon(
+                                    Icons.arrow_drop_down_rounded,
+                                    size: 15,
+                                    color: AppColors.primary,
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -158,22 +169,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                     Row(
                       children: [
-                        Text(
-                          activeFlat.flatNo.trim().toLowerCase() == 'admin'
-                              ? 'Building Admin'
-                              : 'Flat ${activeFlat.flatNo}',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: Text(
+                            activeFlat.flatNo.trim().toLowerCase() == 'admin'
+                                ? 'Building Admin'
+                                : 'Flat ${activeFlat.flatNo}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
                         ),
-                        Text(
-                          ' • ',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 3),
+                          child: SizedBox(
+                            width: 3,
+                            height: 3,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
                                 color: AppColors.textSecondary,
+                                shape: BoxShape.circle,
                               ),
+                            ),
+                          ),
                         ),
                         Flexible(
+                          flex: 2,
                           child: Text(
                             'Building Administrator Console',
                             maxLines: 1,
@@ -184,12 +208,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 ),
                           ),
                         ),
-                        if (stateProvider.flats.length > 1 || stateProvider.adminBuildingFlats.length > 1)
-                          const Icon(
-                            Icons.arrow_drop_down_rounded,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
                       ],
                     ),
                   ],
