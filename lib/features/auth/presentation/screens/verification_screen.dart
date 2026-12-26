@@ -138,7 +138,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   Text(
                     flats.isEmpty
                         ? 'Please search and join your building using the code provided by your society to proceed.'
-                        : 'Your owner profile is under verification. Once the building committee head approves, your dashboard will unlock.',
+                        : (flats.any((f) => f.approvalStatus == 'PENDING' && f.approvalTarget == 'FLAT_OWNER')
+                            ? 'Your join request has been sent to the Flat Owner. Once the Flat Owner approves from their app, your flat will unlock.'
+                            : 'No flat owner phone is pre-registered for this flat. Once the Building Admin approves, your dashboard will unlock.'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
                   ),
@@ -195,10 +197,14 @@ class _VerificationScreenState extends State<VerificationScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Your Flat Connections',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+                  const Expanded(
+                    child: Text(
+                      'Your Flat Connections',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   _isRefreshing
                       ? const SizedBox(
                           width: 16,
@@ -240,7 +246,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   if (isPending) {
                     badgeColor = AppColors.warning;
                     badgeBg = AppColors.warningLight;
-                    badgeText = 'Pending';
+                    badgeText = f.approvalTarget == 'FLAT_OWNER'
+                        ? 'Owner Approval'
+                        : 'Admin Approval';
                     statusIcon = Icons.hourglass_empty;
                   } else if (isRejected) {
                     badgeColor = AppColors.error;
@@ -277,9 +285,22 @@ class _VerificationScreenState extends State<VerificationScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Flat ${f.flatNo} • ${f.city}',
+                                '${f.flatDisplayLabel} • ${f.city}',
                                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                               ),
+                              if (isPending) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  f.approvalTarget == 'FLAT_OWNER'
+                                      ? 'Waiting for Flat Owner approval'
+                                      : 'Waiting for Building Admin approval',
+                                  style: const TextStyle(
+                                    color: AppColors.warning,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),

@@ -244,8 +244,13 @@ class OutstandingDetail {
 }
 
 class UserFlat {
+  final int? societyId;
   final String? flatId;
   final String flatNo;
+  final String wing;
+  final int? floor;
+  final String? floorName;
+  final String unitType;
   final String buildingName;
   final String buildingCode;
   final String city;
@@ -253,6 +258,14 @@ class UserFlat {
   final String dueDateText;
   final String status; // 'Paid', 'Unpaid'
   final String approvalStatus; // 'PENDING', 'APPROVED', 'REJECTED'
+  final String approvalTarget; // 'BUILDING_ADMIN', 'FLAT_OWNER'
+  final bool isPrimaryOwner;
+  final int pendingMemberRequestsCount;
+  final String? ownerPhone;
+  final String? ownerName;
+  final String role; // 'OWNER', 'RESIDENT', 'TENANT', 'ADMIN'
+  final String committeeRole; // 'SOCIETY_MEMBER', 'CHAIRMAN', 'SECRETARY', 'TREASURER', 'COMMITTEE_MEMBER'
+  final bool isBuildingAdmin;
   final List<ExpenseItem> expenses;
   final List<NoticeItem> notices;
   final List<String> rules;
@@ -265,9 +278,23 @@ class UserFlat {
   final List<OutstandingDetail> outstandingDetails;
   final List<MaintenanceTicket> tickets;
 
+  String get flatDisplayLabel {
+    if (flatNo.trim().toLowerCase() == 'admin' && wing.trim().toLowerCase() == 'main') {
+      return 'Building Admin';
+    }
+    return wing.trim().isNotEmpty && wing.trim().toLowerCase() != 'main'
+        ? 'Flat $flatNo • Wing $wing'
+        : 'Flat $flatNo';
+  }
+
   UserFlat({
+    this.societyId,
     this.flatId,
     required this.flatNo,
+    this.wing = 'Main',
+    this.floor,
+    this.floorName,
+    this.unitType = 'FLAT',
     required this.buildingName,
     required this.buildingCode,
     required this.city,
@@ -275,6 +302,14 @@ class UserFlat {
     required this.dueDateText,
     required this.status,
     this.approvalStatus = 'APPROVED',
+    this.approvalTarget = 'BUILDING_ADMIN',
+    this.isPrimaryOwner = false,
+    this.pendingMemberRequestsCount = 0,
+    this.ownerPhone,
+    this.ownerName,
+    this.role = 'OWNER',
+    this.committeeRole = 'SOCIETY_MEMBER',
+    this.isBuildingAdmin = false,
     required this.expenses,
     required this.notices,
     required this.rules,
@@ -289,8 +324,13 @@ class UserFlat {
   });
 
   UserFlat copyWith({
+    int? societyId,
     String? flatId,
     String? flatNo,
+    String? wing,
+    int? floor,
+    String? floorName,
+    String? unitType,
     String? buildingName,
     String? buildingCode,
     String? city,
@@ -298,6 +338,14 @@ class UserFlat {
     String? dueDateText,
     String? status,
     String? approvalStatus,
+    String? approvalTarget,
+    bool? isPrimaryOwner,
+    int? pendingMemberRequestsCount,
+    String? ownerPhone,
+    String? ownerName,
+    String? role,
+    String? committeeRole,
+    bool? isBuildingAdmin,
     List<ExpenseItem>? expenses,
     List<NoticeItem>? notices,
     List<String>? rules,
@@ -311,8 +359,13 @@ class UserFlat {
     List<MaintenanceTicket>? tickets,
   }) {
     return UserFlat(
+      societyId: societyId ?? this.societyId,
       flatId: flatId ?? this.flatId,
       flatNo: flatNo ?? this.flatNo,
+      wing: wing ?? this.wing,
+      floor: floor ?? this.floor,
+      floorName: floorName ?? this.floorName,
+      unitType: unitType ?? this.unitType,
       buildingName: buildingName ?? this.buildingName,
       buildingCode: buildingCode ?? this.buildingCode,
       city: city ?? this.city,
@@ -320,6 +373,14 @@ class UserFlat {
       dueDateText: dueDateText ?? this.dueDateText,
       status: status ?? this.status,
       approvalStatus: approvalStatus ?? this.approvalStatus,
+      approvalTarget: approvalTarget ?? this.approvalTarget,
+      isPrimaryOwner: isPrimaryOwner ?? this.isPrimaryOwner,
+      pendingMemberRequestsCount: pendingMemberRequestsCount ?? this.pendingMemberRequestsCount,
+      ownerPhone: ownerPhone ?? this.ownerPhone,
+      ownerName: ownerName ?? this.ownerName,
+      role: role ?? this.role,
+      committeeRole: committeeRole ?? this.committeeRole,
+      isBuildingAdmin: isBuildingAdmin ?? this.isBuildingAdmin,
       expenses: expenses ?? this.expenses,
       notices: notices ?? this.notices,
       rules: rules ?? this.rules,

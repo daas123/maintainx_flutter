@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
+import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
+import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -62,7 +64,7 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Flat ${activeFlat.flatNo}',
+                          activeFlat.flatDisplayLabel,
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -115,23 +117,32 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         actions: [
-          if (stateProvider.isUserAdmin) ...[
+          if (stateProvider.hasAnyAdminAccess) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 22),
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () {
-                  stateProvider.setAdminMode(true);
+                onTap: () async {
+                  final adminFlats = stateProvider.adminBuildingFlats;
+                  if (adminFlats.length > 1 && !stateProvider.activeFlat.isBuildingAdmin) {
+                    showAdminBuildingSwitcherSheet(context, stateProvider);
+                    return;
+                  }
+                  await stateProvider.switchToAdminBuilding(stateProvider.adminActiveFlat);
+                  if (!context.mounted) return;
                   context.go('/admin/dashboard');
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Row(
-                        children: const [
-                          Icon(Icons.shield_rounded, color: Colors.white, size: 18),
-                          SizedBox(width: 10),
-                          Text(
-                            'Switched to Admin Portal',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                        children: [
+                          const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Switched to ${stateProvider.activeFlat.buildingName} Admin Portal',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),
@@ -213,6 +224,16 @@ class DashboardScreen extends StatelessWidget {
               // Ambient Greeting & Weather/AQI Widget
               _buildAmbientGreetingAndWeather(context, stateProvider),
               const SizedBox(height: 20),
+
+              // Flat Owner Pending Member Join Requests Banner
+              if (stateProvider.flatPendingRequestsForFlat(activeFlat.flatId).isNotEmpty) ...[
+                _buildFlatOwnerJoinRequestsBanner(
+                  context,
+                  activeFlat,
+                  stateProvider.flatPendingRequestsForFlat(activeFlat.flatId),
+                ),
+                const SizedBox(height: 18),
+              ],
 
               // Summary Card
               Container(
@@ -760,7 +781,7 @@ class DashboardScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Flat ${flat.flatNo} • ${flat.city}',
+                                    '${flat.flatDisplayLabel} • ${flat.city}',
                                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
                                   ),
                                 ],
@@ -2095,6 +2116,72 @@ class DashboardScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildFlatOwnerJoinRequestsBanner(
+    BuildContext context,
+    UserFlat activeFlat,
+    List<dynamic> pendingRequests,
+  ) {
+    final firstApplicant = pendingRequests.first['user']?['name']?.toString() ?? 'Someone';
+    final count = pendingRequests.length;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.6), width: 1.4),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.person_add_alt_1_rounded, color: AppColors.warning, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  count == 1
+                      ? '$firstApplicant wants to join ${activeFlat.flatDisplayLabel}'
+                      : '$count Join Requests for ${activeFlat.flatDisplayLabel}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Only you (Flat Owner) can approve or reject this request.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: () => FlatMembersBottomSheet.show(context, activeFlat),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Review', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
   }

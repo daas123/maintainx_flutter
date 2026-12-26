@@ -184,8 +184,8 @@ class _SearchSocietyScreenState extends State<SearchSocietyScreen> {
                                 // Route to JoinFlatScreen passing selected society details
                                 context.push('/join-flat', extra: {
                                   'societyId': s['id'] as int,
-                                  'buildingName': s['name'] as String,
-                                  'buildingCode': s['buildingCode'] as String,
+                                  'buildingName': s['name']?.toString() ?? 'Building',
+                                  'buildingCode': s['buildingCode']?.toString() ?? '',
                                 });
                               },
                             ),

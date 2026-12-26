@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
+import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class FlatAccountsBottomSheet extends StatefulWidget {
   final Map<String, dynamic> flat;
@@ -17,12 +18,121 @@ class FlatAccountsBottomSheet extends StatefulWidget {
     );
   }
 
+  static void showEditOwnerDialog(BuildContext context, Map<String, dynamic> flat) {
+    final flatId = flat['id']?.toString() ?? '';
+    final flatNo = flat['flatNumber']?.toString() ?? 'N/A';
+    final wing = flat['wing']?.toString() ?? 'Main';
+    final nameCtrl = TextEditingController(text: flat['ownerName']?.toString() ?? '');
+    final phoneCtrl = TextEditingController(text: flat['ownerPhone']?.toString() ?? '');
+    String residentType = (flat['residentType']?.toString().toUpperCase() == 'TENANT') ? 'TENANT' : 'OWNER';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AutoDisposeScope(
+        resources: [nameCtrl, phoneCtrl],
+        child: StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text('Update Owner — Flat $flatNo ($wing)'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Set or update the Flat Owner details and mobile number. Once an owner mobile is set, future join requests for this flat go directly to the Flat Owner.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Flat Owner / Resident Name',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Owner Mobile Number',
+                    hintText: 'e.g. 9876543210 (leave blank to clear)',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: residentType,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Occupancy Type',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'OWNER', child: Text('Owner')),
+                    DropdownMenuItem(value: 'TENANT', child: Text('Tenant')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => residentType = val);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final provider = Provider.of<AppStateProvider>(context, listen: false);
+                final messenger = ScaffoldMessenger.of(context);
+                final ownerNameText = nameCtrl.text.trim();
+                final ownerPhoneText = phoneCtrl.text.trim();
+                Navigator.pop(ctx);
+                final ok = await provider.updateAdminFlatOwnerDetails(
+                  flatId: flatId,
+                  ownerName: ownerNameText,
+                  ownerPhone: ownerPhoneText,
+                  residentType: residentType,
+                );
+                if (context.mounted) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Owner details updated for Flat $flatNo!'
+                            : 'Failed to update owner details. Please try again.',
+                      ),
+                      backgroundColor: ok ? AppColors.success : AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Save Owner'),
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+
   @override
   State<FlatAccountsBottomSheet> createState() => _FlatAccountsBottomSheetState();
 }
 
 class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
   late int _maxAccounts;
+  bool _isUpdatingLimit = false;
 
   @override
   void initState() {
@@ -45,9 +155,19 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
       orElse: () => widget.flat,
     );
 
+    final String latestOwnerName = latestFlat['ownerName']?.toString() ?? latestFlat['owner']?['name']?.toString() ?? primaryName;
+    final String latestOwnerPhone = latestFlat['ownerPhone']?.toString() ?? latestFlat['owner']?['phone']?.toString() ?? '';
     final List<dynamic> accounts = latestFlat['accounts'] is List ? (latestFlat['accounts'] as List) : [];
-    final int activeCount = accounts.where((a) => a['status'] == 'APPROVED').length;
-    final int pendingCount = accounts.where((a) => a['status'] == 'PENDING').length;
+    final int activeCount = accounts
+        .where((a) => (a['status'] ?? a['approvalStatus'] ?? 'APPROVED').toString().toUpperCase() == 'APPROVED')
+        .length;
+    final int pendingCount = accounts
+        .where((a) => (a['status'] ?? a['approvalStatus'] ?? '').toString().toUpperCase() == 'PENDING')
+        .length;
+    if (!_isUpdatingLimit && latestFlat['maxAccounts'] is int) {
+      _maxAccounts = latestFlat['maxAccounts'] as int;
+    }
+    final int minAllowedMax = activeCount > 1 ? activeCount : 1;
 
     return Container(
       constraints: BoxConstraints(
@@ -115,7 +235,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '$floor • Primary Resident: $primaryName',
+                        '$floor • Owner: $latestOwnerName${latestOwnerPhone.isNotEmpty ? ' ($latestOwnerPhone)' : ''}',
                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -207,10 +327,27 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                 constraints: const BoxConstraints(),
                                 padding: const EdgeInsets.all(4),
                                 icon: const Icon(Icons.remove_circle_outline, size: 18, color: AppColors.textSecondary),
-                                onPressed: _maxAccounts > 1
+                                onPressed: (!_isUpdatingLimit && _maxAccounts > minAllowedMax)
                                     ? () async {
-                                        setState(() => _maxAccounts--);
-                                        await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                        final prevMax = _maxAccounts;
+                                        setState(() {
+                                          _isUpdatingLimit = true;
+                                          _maxAccounts--;
+                                        });
+                                        final ok = await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _isUpdatingLimit = false;
+                                          if (!ok) _maxAccounts = prevMax;
+                                        });
+                                        if (!ok) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('Could not update max account limit.'),
+                                              backgroundColor: AppColors.error,
+                                            ),
+                                          );
+                                        }
                                       }
                                     : null,
                               ),
@@ -219,10 +356,27 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                 constraints: const BoxConstraints(),
                                 padding: const EdgeInsets.all(4),
                                 icon: const Icon(Icons.add_circle_outline, size: 18, color: AppColors.primary),
-                                onPressed: _maxAccounts < 10
+                                onPressed: (!_isUpdatingLimit && _maxAccounts < 10)
                                     ? () async {
-                                        setState(() => _maxAccounts++);
-                                        await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                        final prevMax = _maxAccounts;
+                                        setState(() {
+                                          _isUpdatingLimit = true;
+                                          _maxAccounts++;
+                                        });
+                                        final ok = await provider.updateFlatMaxAccounts(flatId: flatId, maxAccounts: _maxAccounts);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _isUpdatingLimit = false;
+                                          if (!ok) _maxAccounts = prevMax;
+                                        });
+                                        if (!ok) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('Could not update max account limit.'),
+                                              backgroundColor: AppColors.error,
+                                            ),
+                                          );
+                                        }
                                       }
                                     : null,
                               ),
@@ -232,7 +386,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Rule: Once a resident is attached, any secondary account registering for this flat requires Admin approval.',
+                        'Rule: Flats with a registered owner route secondary requests to the Flat Owner. Flats without an owner route to Building Admin.',
                         style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary, fontStyle: FontStyle.italic),
                       ),
                     ],
@@ -259,7 +413,7 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          onPressed: () => _showAddAccountDialog(context, provider, flatNo, wing),
+                          onPressed: () => _showAddAccountDialog(context, provider, flatId, flatNo, wing),
                           icon: const Icon(Icons.person_add_alt, size: 15, color: AppColors.primary),
                           label: const Text('Add Account', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                         ),
@@ -302,9 +456,11 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                     final String name = accMap['name']?.toString() ?? 'Resident';
                     final String phone = accMap['phone']?.toString() ?? '';
                     final String role = accMap['role']?.toString().toUpperCase() ?? 'RESIDENT';
-                    final String status = accMap['status']?.toString().toUpperCase() ?? 'APPROVED';
+                    final String status = (accMap['status'] ?? accMap['approvalStatus'] ?? 'APPROVED').toString().toUpperCase();
                     final String? notes = accMap['notes']?.toString();
                     final bool isPending = status == 'PENDING';
+                    final String approvalTarget = accMap['approvalTarget']?.toString().toUpperCase() ?? 'BUILDING_ADMIN';
+                    final bool isPrimaryOwner = accMap['isPrimaryOwner'] == true;
 
                     final Color roleBg = role == 'OWNER'
                         ? const Color(0xFFEEF2FF)
@@ -429,75 +585,174 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                           const SizedBox(height: 8),
 
                           // Action Buttons
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              if (isPending) ...[
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    side: const BorderSide(color: AppColors.error),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (isPending && approvalTarget == 'FLAT_OWNER') ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.infoLight,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Awaiting Flat Owner Approval',
+                                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.info),
+                                    ),
                                   ),
-                                  onPressed: () async {
-                                    await provider.rejectJoinRequest(userFlatId);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Account request for $name rejected.'),
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  child: const Text('Reject', style: TextStyle(fontSize: 11)),
-                                ),
-                                const SizedBox(width: 8),
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.success,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                ] else if (isPending) ...[
+                                  OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.error,
+                                      side: const BorderSide(color: AppColors.error),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    ),
+                                    onPressed: () async {
+                                      final ok = await provider.rejectJoinRequest(userFlatId);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              ok ? 'Account request for $name rejected.' : 'Failed to reject request.',
+                                            ),
+                                            backgroundColor: ok ? null : AppColors.error,
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text('Reject', style: TextStyle(fontSize: 11)),
                                   ),
-                                  onPressed: () async {
-                                    await provider.approveJoinRequest(userFlatId);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Account for $name approved on Flat $flatNo.'),
-                                          backgroundColor: AppColors.success,
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                ),
-                              ] else ...[
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.success,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    ),
+                                    onPressed: () async {
+                                      final ok = await provider.approveJoinRequest(userFlatId);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              ok ? 'Account for $name approved on Flat $flatNo.' : 'Failed to approve request.',
+                                            ),
+                                            backgroundColor: ok ? AppColors.success : AppColors.error,
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                   ),
-                                  onPressed: () => _confirmUnlinkAccount(context, provider, flatId, userFlatId, name, flatNo),
-                                  icon: const Icon(Icons.link_off, size: 14),
-                                  label: const Text('Unlink Account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                ),
+                                ] else ...[
+                                  if (isPrimaryOwner)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryLight,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Primary Owner',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                      ),
+                                    ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.error,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () => _confirmUnlinkAccount(
+                                      context,
+                                      provider,
+                                      flatId,
+                                      userFlatId,
+                                      name,
+                                      flatNo,
+                                      isPrimaryOwner: isPrimaryOwner,
+                                    ),
+                                    icon: const Icon(Icons.link_off, size: 14),
+                                    label: const Text('Unlink Account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ],
                       ),
                     );
                   }),
+                const SizedBox(height: 6),
+                // Registered Flat Owner Details Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: latestOwnerPhone.isNotEmpty ? AppColors.successLight.withValues(alpha: 0.45) : AppColors.warningLight,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: latestOwnerPhone.isNotEmpty
+                          ? AppColors.success.withValues(alpha: 0.35)
+                          : AppColors.warning.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Registered Flat Owner',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              latestOwnerName,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              latestOwnerPhone.isNotEmpty ? '📞 $latestOwnerPhone' : 'No owner mobile number set',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: latestOwnerPhone.isNotEmpty ? AppColors.success : AppColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => FlatAccountsBottomSheet.showEditOwnerDialog(context, latestFlat),
+                        icon: const Icon(Icons.edit_outlined, size: 15),
+                        label: const Text('Edit Owner', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -512,13 +767,19 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
     String flatId,
     String userFlatId,
     String userName,
-    String flatNo,
-  ) {
+    String flatNo, {
+    bool isPrimaryOwner = false,
+  }) {
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Unlink Account?'),
-        content: Text('Are you sure you want to unlink $userName from Flat $flatNo? They will no longer have access to this flat.'),
+        title: Text(isPrimaryOwner ? 'Unlink Primary Owner?' : 'Unlink Account?'),
+        content: Text(
+          isPrimaryOwner
+              ? '$userName is the Primary Owner of Flat $flatNo. Unlinking will remove their flat access until re-linked. Continue?'
+              : 'Are you sure you want to unlink $userName from Flat $flatNo? They will no longer have access to this flat.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -528,11 +789,16 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
             onPressed: () async {
               Navigator.pop(ctx);
-              await provider.unlinkAccountFromFlat(flatId: flatId, userFlatId: userFlatId);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+              final ok = await provider.unlinkAccountFromFlat(flatId: flatId, userFlatId: userFlatId);
+              if (mounted) {
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Account for $userName unlinked from Flat $flatNo.'),
+                    content: Text(
+                      ok
+                          ? 'Account for $userName unlinked from Flat $flatNo.'
+                          : 'Failed to unlink account for $userName.',
+                    ),
+                    backgroundColor: ok ? null : AppColors.error,
                     duration: const Duration(seconds: 2),
                   ),
                 );
@@ -548,93 +814,127 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
   void _showAddAccountDialog(
     BuildContext context,
     AppStateProvider provider,
+    String flatId,
     String flatNo,
     String wing,
   ) {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     String selectedRole = 'RESIDENT';
+    String? errorMsg;
+    bool isSaving = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => AutoDisposeScope(
+        resources: [nameCtrl, phoneCtrl],
+        child: StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           title: Text('Add Account to Flat $flatNo ($wing)'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Resident / Co-tenant Name *',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Mobile Number *',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: selectedRole,
-                decoration: const InputDecoration(
-                  labelText: 'Role',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'RESIDENT', child: Text('Family Member / Resident')),
-                  DropdownMenuItem(value: 'TENANT', child: Text('Co-Tenant')),
-                  DropdownMenuItem(value: 'OWNER', child: Text('Co-Owner')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (errorMsg != null) ...[
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 10),
                 ],
-                onChanged: (val) {
-                  if (val != null) setDlgState(() => selectedRole = val);
-                },
-              ),
-            ],
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Resident / Co-tenant Name *',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Mobile Number *',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedRole,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Role',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'RESIDENT', child: Text('Family Member / Resident')),
+                    DropdownMenuItem(value: 'TENANT', child: Text('Co-Tenant')),
+                    DropdownMenuItem(value: 'OWNER', child: Text('Co-Owner')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => selectedRole = val);
+                  },
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
-                  return;
-                }
-                Navigator.pop(ctx);
-                await provider.manualRegisterFlat(
-                  flatNumber: flatNo,
-                  wing: wing,
-                  residentName: nameCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  residentType: selectedRole,
-                  registrationNo: 'REG-$flatNo-$wing-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-                  preApprove: true,
-                );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Account added & pre-approved for ${nameCtrl.text.trim()} on Flat $flatNo!'),
-                      backgroundColor: AppColors.success,
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Add & Approve'),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final trimmedName = nameCtrl.text.trim();
+                      final trimmedPhone = phoneCtrl.text.trim();
+                      if (trimmedName.isEmpty || trimmedPhone.isEmpty) {
+                        setDlgState(() => errorMsg = 'Please enter both name and mobile number.');
+                        return;
+                      }
+                      setDlgState(() {
+                        isSaving = true;
+                        errorMsg = null;
+                      });
+                      final err = await provider.addAccountToFlat(
+                        flatId: flatId,
+                        name: trimmedName,
+                        phone: trimmedPhone,
+                        role: selectedRole,
+                      );
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setDlgState(() {
+                          isSaving = false;
+                          errorMsg = err;
+                        });
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Account added & linked for $trimmedName on Flat $flatNo!'),
+                            backgroundColor: AppColors.success,
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Add & Approve'),
             ),
           ],
         ),
+      ),
       ),
     );
   }

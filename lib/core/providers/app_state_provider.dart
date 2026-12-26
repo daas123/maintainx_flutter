@@ -40,6 +40,7 @@ class AppStateProvider extends ChangeNotifier {
   List<String> _rules = [];
   List<String> get rules => _rules;
   List<dynamic> _rawRules = [];
+  List<dynamic> get rawRules => _rawRules;
   bool _isRulesLoading = false;
   bool get isRulesLoading => _isRulesLoading;
 
@@ -54,6 +55,20 @@ class AppStateProvider extends ChangeNotifier {
   List<ExpenseItem> get expenses => _expenses;
   bool _isExpensesLoading = false;
   bool get isExpensesLoading => _isExpensesLoading;
+  int? _selectedExpenseMonth;
+  int? get selectedExpenseMonth => _selectedExpenseMonth;
+  int? _selectedExpenseYear;
+  int? get selectedExpenseYear => _selectedExpenseYear;
+  String _expenseFilterPeriod = '';
+  String get expenseFilterPeriod => _expenseFilterPeriod;
+  String _expenseComparisonText = '';
+  String get expenseComparisonText => _expenseComparisonText;
+  List<Map<String, dynamic>> _expenseBreakdown = [];
+  List<Map<String, dynamic>> get expenseBreakdown => _expenseBreakdown;
+  List<String> _availableExpenseMonths = [];
+  List<String> get availableExpenseMonths => _availableExpenseMonths;
+  List<int> _availableExpenseYears = [];
+  List<int> get availableExpenseYears => _availableExpenseYears;
 
   List<OutstandingDetail> _bills = [];
   List<OutstandingDetail> get bills => _bills;
@@ -65,6 +80,27 @@ class AppStateProvider extends ChangeNotifier {
   List<dynamic> get pendingRequests => _pendingRequests;
   bool _isPendingRequestsLoading = false;
   bool get isPendingRequestsLoading => _isPendingRequestsLoading;
+
+  // Flat Owner pending member join requests
+  List<dynamic> _flatPendingRequests = [];
+  List<dynamic> get flatPendingRequests => _flatPendingRequests;
+  bool _isFlatPendingLoading = false;
+  bool get isFlatPendingLoading => _isFlatPendingLoading;
+  String _lastJoinFlatMessage = '';
+  String get lastJoinFlatMessage => _lastJoinFlatMessage;
+  String _lastJoinApprovalTarget = 'BUILDING_ADMIN';
+  String get lastJoinApprovalTarget => _lastJoinApprovalTarget;
+  String _lastJoinApprovalStatus = 'PENDING';
+  String get lastJoinApprovalStatus => _lastJoinApprovalStatus;
+  String? _lastJoinedFlatId;
+  String? get lastJoinedFlatId => _lastJoinedFlatId;
+
+  List<dynamic> flatPendingRequestsForFlat(String? flatId) {
+    if (flatId == null || flatId.isEmpty) return const [];
+    return _flatPendingRequests
+        .where((r) => r['flatId']?.toString() == flatId || r['flat']?['id']?.toString() == flatId)
+        .toList();
+  }
 
   List<dynamic> _adminBills = [];
   List<dynamic> get adminBills => _adminBills;
@@ -86,7 +122,36 @@ class AppStateProvider extends ChangeNotifier {
     for (final list in _billStatusLogs.values) {
       all.addAll(list);
     }
-    all.sort((a, b) => (b['timestamp'] ?? '').compareTo(a['timestamp'] ?? ''));
+    for (final bill in _adminBills) {
+      if (bill is! Map) continue;
+      final billId = bill['id']?.toString() ?? '';
+      final flat = bill['flat'];
+      final flatNo = flat is Map ? (flat['flatNumber']?.toString() ?? 'N/A') : 'N/A';
+      final wing = flat is Map ? (flat['wing']?.toString() ?? 'Main') : 'Main';
+      final ownerName = flat is Map
+          ? (flat['owner']?['name']?.toString() ?? flat['ownerName']?.toString() ?? 'Resident')
+          : 'Resident';
+      final history = bill['statusHistory'];
+      if (history is List) {
+        for (final entry in history) {
+          if (entry is! Map) continue;
+          final map = Map<String, dynamic>.from(entry);
+          map.putIfAbsent('billId', () => billId);
+          map.putIfAbsent('flatNumber', () => flatNo);
+          map.putIfAbsent('wing', () => wing);
+          map.putIfAbsent('ownerName', () => ownerName);
+          final exists = all.any((cl) =>
+              (cl['id'] != null && cl['id'] == map['id']) ||
+              (cl['timestamp'] != null &&
+                  cl['timestamp'] == map['timestamp'] &&
+                  (cl['billId']?.toString() ?? '') == billId));
+          if (!exists) {
+            all.add(map);
+          }
+        }
+      }
+    }
+    all.sort((a, b) => (b['timestamp'] ?? '').toString().compareTo((a['timestamp'] ?? '').toString()));
     return all;
   }
 
@@ -447,8 +512,13 @@ class AppStateProvider extends ChangeNotifier {
 
           _flats.add(
             UserFlat(
+              societyId: f['societyId'] != null ? int.tryParse(f['societyId'].toString()) : null,
               flatId: f['flatId']?.toString(),
               flatNo: f['flatNo'] ?? 'N/A',
+              wing: f['wing']?.toString() ?? 'Main',
+              floor: f['floor'] != null ? int.tryParse(f['floor'].toString()) : null,
+              floorName: f['floorName']?.toString(),
+              unitType: f['unitType']?.toString() ?? 'FLAT',
               buildingName: f['buildingName'] ?? 'Unknown Building',
               buildingCode: f['buildingCode'] ?? '',
               city: f['city'] ?? '',
@@ -456,6 +526,14 @@ class AppStateProvider extends ChangeNotifier {
               dueDateText: f['dueDateText'] ?? 'No Outstanding Dues',
               status: f['status'] ?? 'Paid',
               approvalStatus: f['approvalStatus'] ?? 'APPROVED',
+              approvalTarget: f['approvalTarget']?.toString() ?? 'BUILDING_ADMIN',
+              isPrimaryOwner: f['isPrimaryOwner'] == true,
+              pendingMemberRequestsCount: int.tryParse(f['pendingMemberRequestsCount']?.toString() ?? '0') ?? 0,
+              ownerPhone: f['ownerPhone']?.toString(),
+              ownerName: f['ownerName']?.toString(),
+              role: f['role']?.toString() ?? 'OWNER',
+              committeeRole: f['committeeRole']?.toString() ?? 'SOCIETY_MEMBER',
+              isBuildingAdmin: f['isBuildingAdmin'] == true,
               currentDues: f['currentDues'] ?? '₹0',
               arrears: f['arrears'] ?? '₹0',
               arrearsMonth: f['arrearsMonth'] ?? '',
@@ -471,14 +549,25 @@ class AppStateProvider extends ChangeNotifier {
           );
         }
 
-        // Find active flat index
-        _activeFlatIndex = 0;
+        // Find active approved flat index inside _flats
+        int resolvedIdx = -1;
         for (int i = 0; i < flatsJson.length; i++) {
-          if (flatsJson[i]['isActive'] == true) {
-            _activeFlatIndex = i;
+          if (flatsJson[i]['isActive'] == true && _flats[i].approvalStatus == 'APPROVED') {
+            resolvedIdx = i;
             break;
           }
         }
+        if (resolvedIdx == -1) {
+          resolvedIdx = _flats.indexWhere((f) => f.approvalStatus == 'APPROVED');
+        }
+        _activeFlatIndex = resolvedIdx >= 0 ? resolvedIdx : 0;
+
+        if (_activeFlatIndex >= 0 &&
+            _activeFlatIndex < _flats.length &&
+            _flats[_activeFlatIndex].isBuildingAdmin) {
+          _isUserAdmin = true;
+        }
+        notifyListeners();
 
         // Trigger real database fetches immediately
         fetchDashboard();
@@ -486,6 +575,7 @@ class AppStateProvider extends ChangeNotifier {
         fetchNotices();
         fetchExpenses();
         fetchBills();
+        fetchFlatPendingRequests();
       }
     } catch (e) {
       print('[FETCH FLATS ERROR] $e');
@@ -597,8 +687,19 @@ class AppStateProvider extends ChangeNotifier {
             }
           }
 
+          String resolvedTag = n['tag']?.toString().trim() ?? '';
+          if (resolvedTag.isEmpty) {
+            resolvedTag = typeStr == 'ALERT'
+                ? 'Urgent'
+                : typeStr == 'ANNOUNCEMENT'
+                    ? 'Maintenance'
+                    : typeStr == 'EVENT'
+                        ? 'Event'
+                        : 'Notice';
+          }
+
           return NoticeItem(
-            tag: typeStr == 'ALERT' ? 'Urgent' : typeStr == 'ANNOUNCEMENT' ? 'Maintenance' : 'Event',
+            tag: resolvedTag,
             tagColor: tagColor,
             tagBg: tagBg,
             date: timestamp,
@@ -620,12 +721,89 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchExpenses() async {
+  String _formatExpenseFilterPeriod(int? month, int? year) {
+    if (month != null && month >= 1 && month <= 12 && year != null) {
+      return '${BillingFormatters.shortMonthNames[month - 1]} $year';
+    }
+    if (year != null) {
+      return '$year';
+    }
+    final now = DateTime.now();
+    return '${BillingFormatters.shortMonthNames[now.month - 1]} ${now.year}';
+  }
+
+  void _syncExpensePeriodFromLabel(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return;
+    final parts = trimmed.split(' ');
+    if (parts.length == 2) {
+      final mIdx = BillingFormatters.shortMonthNames.indexOf(parts[0]);
+      final y = int.tryParse(parts[1]);
+      if (mIdx != -1 && y != null) {
+        _selectedExpenseMonth = mIdx + 1;
+        _selectedExpenseYear = y;
+        return;
+      }
+    }
+    final yOnly = int.tryParse(trimmed);
+    if (yOnly != null) {
+      _selectedExpenseMonth = null;
+      _selectedExpenseYear = yOnly;
+    }
+  }
+
+  void _resetExpenseFilterState() {
+    _selectedExpenseMonth = null;
+    _selectedExpenseYear = null;
+    _expenseFilterPeriod = '';
+    _expenseComparisonText = '';
+    _expenseBreakdown = [];
+    _availableExpenseMonths = [];
+    _availableExpenseYears = [];
+  }
+
+  Future<void> fetchExpenses({int? month, int? year, bool clearMonth = false}) async {
+    if (clearMonth) {
+      _selectedExpenseMonth = null;
+      _selectedExpenseYear = year;
+      _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+    } else if (month != null || year != null) {
+      _selectedExpenseMonth = month;
+      _selectedExpenseYear = year;
+      _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+    }
+
     _isExpensesLoading = true;
     notifyListeners();
     try {
-      final response = await _expenseService.getExpenses();
+      final response = await _expenseService.getExpenses(
+        month: _selectedExpenseMonth,
+        year: _selectedExpenseYear,
+      );
       if (response.data != null && response.data['success'] == true) {
+        final metadata = response.data['metadata'];
+        if (metadata is Map) {
+          final periodFromApi = metadata['filterPeriod']?.toString().trim() ?? '';
+          if (periodFromApi.isNotEmpty) {
+            _expenseFilterPeriod = periodFromApi;
+            if (_selectedExpenseMonth == null && _selectedExpenseYear == null) {
+              _syncExpensePeriodFromLabel(periodFromApi);
+            }
+          } else {
+            _expenseFilterPeriod = _formatExpenseFilterPeriod(_selectedExpenseMonth, _selectedExpenseYear);
+          }
+          _expenseComparisonText = metadata['comparisonText']?.toString() ?? '';
+          _expenseBreakdown = (metadata['breakdown'] as List<dynamic>? ?? [])
+              .whereType<Map>()
+              .map((b) => Map<String, dynamic>.from(b))
+              .toList();
+        }
+        _availableExpenseMonths = List<String>.from(response.data['availableMonths'] ?? []);
+        _availableExpenseYears = (response.data['availableYears'] as List<dynamic>? ?? [])
+            .map((y) => int.tryParse(y.toString()))
+            .whereType<int>()
+            .toList();
+
         final List<dynamic> data = response.data['data'] ?? [];
         _expenses = data.map((e) {
           IconData icon = Icons.bolt;
@@ -639,15 +817,20 @@ class AppStateProvider extends ChangeNotifier {
           final amt = _parseFloat(e['rawAmount'] ?? e['amount']) ?? 0.0;
           final formattedAmt = BillingFormatters.formatRupees(amt);
 
-          String dateStr = 'Paid';
-          final mInt = e['month'] ?? 10;
-          final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          dateStr = 'Paid on ${months[mInt - 1]} ${e['year'] ?? 2023}';
+          final mRaw = int.tryParse(e['month']?.toString() ?? '') ?? 10;
+          final mInt = mRaw.clamp(1, 12);
+          final months = BillingFormatters.shortMonthNames;
+          final dateStr = 'Paid on ${months[mInt - 1]} ${e['year'] ?? 2023}';
+
+          final rawTitle = e['title']?.toString().trim() ?? '';
+          final title = rawTitle.isNotEmpty ? rawTitle : '${e['category'] ?? 'Society'} Expense';
 
           return ExpenseItem(
             icon: icon,
-            title: '${e['category'] ?? 'Society'} Expense',
-            subtitle: e['description'] ?? 'Routine building charge',
+            title: title,
+            subtitle: e['description']?.toString().isNotEmpty == true
+                ? e['description'].toString()
+                : (e['subtitle']?.toString() ?? 'Routine building charge'),
             amount: formattedAmt,
             date: dateStr,
           );
@@ -970,8 +1153,9 @@ class AppStateProvider extends ChangeNotifier {
         final response = await _authService.getProfile();
         if (response.data != null && response.data['success'] == true) {
           final userJson = response.data['data'];
+          final effectiveToken = response.data['token']?.toString() ?? token;
           await _apiService.saveToken(
-            token,
+            effectiveToken,
             role: userJson['role'],
             name: userJson['name'],
             phone: userJson['phone'],
@@ -1013,15 +1197,23 @@ class AppStateProvider extends ChangeNotifier {
     _isAuthenticated = false;
     _activeFlatIndex = 0;
     _flats.clear();
+    _adminFlats.clear();
+    _adminBills.clear();
+    _adminBillsSummary = null;
+    _adminBillingMeta = null;
+    _pendingRequests.clear();
+    _flatPendingRequests.clear();
+    _incomes.clear();
+    _totalIncomes = 0.0;
+    _billStatusLogs.clear();
     _committeeMembers.clear();
     _committeeSummary = null;
     _hasFetchedCommittee = false;
     _adminCommitteeFlats.clear();
     _adminCommitteeSummary = null;
-    _adminBillingMeta = null;
     _lastBillActionMessage = '';
+    _resetExpenseFilterState();
     _initializeDefaultFlats();
-    _initializeDefaultAdminFlats();
     notifyListeners();
   }
 
@@ -1152,6 +1344,37 @@ class AppStateProvider extends ChangeNotifier {
 
   List<UserFlat> get flats => List.unmodifiable(_flats);
 
+  /// Unique approved buildings/flats where the current user holds Building Admin rights.
+  List<UserFlat> get adminBuildingFlats {
+    final seen = <String>{};
+    final List<UserFlat> list = [];
+    for (final f in _flats) {
+      if (f.approvalStatus != 'APPROVED' || !f.isBuildingAdmin) continue;
+      final key = f.societyId != null ? 'soc-${f.societyId}' : f.buildingName;
+      if (seen.add(key)) {
+        list.add(f);
+      }
+    }
+    if (list.isEmpty && _isUserAdmin && _flats.isNotEmpty) {
+      final current = activeFlat;
+      if (current.approvalStatus == 'APPROVED') {
+        list.add(current);
+      }
+    }
+    return list;
+  }
+
+  /// True if the user is Admin of the active flat OR any connected building.
+  bool get hasAnyAdminAccess => _isUserAdmin || adminBuildingFlats.isNotEmpty;
+
+  /// Returns the active building if it has Admin access, otherwise the first Admin building.
+  UserFlat get adminActiveFlat {
+    final current = activeFlat;
+    if (current.isBuildingAdmin || _isUserAdmin) return current;
+    final admins = adminBuildingFlats;
+    return admins.isNotEmpty ? admins.first : current;
+  }
+
   bool get hasApprovedFlat => _flats.any((f) => f.approvalStatus == 'APPROVED');
 
   UserFlat get activeFlat {
@@ -1178,26 +1401,70 @@ class AppStateProvider extends ChangeNotifier {
         tickets: const [],
       );
     }
-    // Try to find the active approved flat
+    if (_activeFlatIndex >= 0 &&
+        _activeFlatIndex < _flats.length &&
+        _flats[_activeFlatIndex].approvalStatus == 'APPROVED') {
+      return _flats[_activeFlatIndex];
+    }
     final approvedFlats = _flats.where((f) => f.approvalStatus == 'APPROVED').toList();
     if (approvedFlats.isEmpty) {
       return _flats.first; // Fallback to first request (even if pending)
     }
-    if (_activeFlatIndex < approvedFlats.length) {
-      return approvedFlats[_activeFlatIndex];
-    }
     return approvedFlats.first;
   }
 
-  Future<bool> requestJoinFlat(String buildingCode, String flatNo, String wing, String ownerName) async {
+  Future<Map<String, dynamic>?> fetchSocietyArchitecture(int societyId) async {
     try {
-      final response = await _authService.joinFlat(buildingCode, flatNo, wing, ownerName);
+      final response = await _authService.getSocietyArchitecture(societyId);
       if (response.data != null && response.data['success'] == true) {
+        final data = response.data['data'];
+        if (data is Map) {
+          return Map<String, dynamic>.from(data);
+        }
+      }
+    } catch (e) {
+      print('[FETCH SOCIETY ARCHITECTURE ERROR] $e');
+    }
+    return null;
+  }
+
+  Future<bool> requestJoinFlat({
+    required String flatId,
+    String? buildingCode,
+    String? preferredApprovalTarget,
+  }) async {
+    _lastJoinFlatMessage = '';
+    _lastJoinApprovalTarget = 'BUILDING_ADMIN';
+    _lastJoinApprovalStatus = 'PENDING';
+    _lastJoinedFlatId = null;
+    try {
+      final response = await _authService.joinFlat(
+        flatId: flatId,
+        buildingCode: buildingCode,
+        preferredApprovalTarget: preferredApprovalTarget,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        _lastJoinFlatMessage = response.data['message']?.toString() ?? '';
+        final resData = response.data['data'];
+        if (resData is Map) {
+          if (resData['approvalTarget'] != null) {
+            _lastJoinApprovalTarget = resData['approvalTarget'].toString();
+          }
+          if (resData['approvalStatus'] != null) {
+            _lastJoinApprovalStatus = resData['approvalStatus'].toString();
+          }
+          if (resData['flatId'] != null) {
+            _lastJoinedFlatId = resData['flatId'].toString();
+          }
+        }
         await fetchFlats();
         notifyListeners();
         return true;
       }
     } catch (e) {
+      if (e is DioException && e.response?.data is Map) {
+        _lastJoinFlatMessage = e.response?.data['message']?.toString() ?? '';
+      }
       print('[REQUEST JOIN FLAT ERROR] $e');
     }
     return false;
@@ -1813,6 +2080,9 @@ class AppStateProvider extends ChangeNotifier {
   // Switching Flats
   Future<void> switchActiveFlat(int index) async {
     if (index >= 0 && index < _flats.length) {
+      if (_flats[index].approvalStatus != 'APPROVED') {
+        return;
+      }
       _activeFlatIndex = index;
       notifyListeners();
 
@@ -1833,16 +2103,35 @@ class AppStateProvider extends ChangeNotifier {
               if (userJson != null) {
                 final isAdmin = userJson['role'] == 'ADMIN';
                 _isUserAdmin = isAdmin;
-                if (!isAdmin) _isAdminMode = false;
+                if (!isAdmin) {
+                  _isAdminMode = false;
+                  _adminFlats.clear();
+                  _adminBills.clear();
+                  _adminBillsSummary = null;
+                  _adminBillingMeta = null;
+                  _pendingRequests.clear();
+                  _adminCommitteeFlats.clear();
+                  _adminCommitteeSummary = null;
+                  _incomes.clear();
+                  _totalIncomes = 0.0;
+                } else {
+                  fetchAdminFlats();
+                  fetchAdminBills();
+                  fetchPendingRequests();
+                  fetchAdminCommitteeFlats();
+                  fetchIncomes();
+                }
               }
             }
             // Re-fetch all dynamic data for the newly active flat
+            _resetExpenseFilterState();
             fetchDashboard();
             fetchRules();
             fetchNotices();
             fetchExpenses();
             fetchBills();
             fetchCommitteeMembers();
+            fetchFlatPendingRequests();
           }
         } catch (e) {
           print('[SWITCH FLAT ERROR] $e');
@@ -1927,13 +2216,16 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Adding Notice to active flat
-  Future<void> addNotice(String category, String title, String description) async {
+  // Adding / Updating / Deleting Notice on active society
+  Future<bool> addNotice(String category, String title, String description) async {
     String typeStr = 'NOTICE';
-    if (category == 'Urgent') {
+    final catUpper = category.trim().toUpperCase();
+    if (catUpper == 'URGENT' || catUpper == 'ALERT') {
       typeStr = 'ALERT';
-    } else if (category == 'Maintenance') {
+    } else if (catUpper == 'MAINTENANCE' || catUpper == 'ANNOUNCEMENT') {
       typeStr = 'ANNOUNCEMENT';
+    } else if (catUpper == 'EVENT') {
+      typeStr = 'EVENT';
     }
 
     try {
@@ -1944,26 +2236,59 @@ class AppStateProvider extends ChangeNotifier {
       });
       if (response.data != null && response.data['success'] == true) {
         await fetchNotices();
+        return true;
       }
     } catch (e) {
       print('[ADD NOTICE ERROR] $e');
     }
+    return false;
   }
 
-  Future<void> deleteNotice(int index) async {
-    if (index < 0 || index >= _rawNotices.length) return;
-    final noticeObj = _rawNotices[index];
-    final String? noticeId = noticeObj['id']?.toString();
-    if (noticeId == null) return;
+  Future<bool> updateNotice(String noticeId, String category, String title, String description) async {
+    String typeStr = 'NOTICE';
+    final catUpper = category.trim().toUpperCase();
+    if (catUpper == 'URGENT' || catUpper == 'ALERT') {
+      typeStr = 'ALERT';
+    } else if (catUpper == 'MAINTENANCE' || catUpper == 'ANNOUNCEMENT') {
+      typeStr = 'ANNOUNCEMENT';
+    } else if (catUpper == 'EVENT') {
+      typeStr = 'EVENT';
+    }
 
     try {
-      final response = await _apiService.delete('/admin/notices/$noticeId');
+      final response = await _apiService.put('/admin/notices/$noticeId', data: {
+        'title': title,
+        'body': description,
+        'type': typeStr,
+      });
       if (response.data != null && response.data['success'] == true) {
         await fetchNotices();
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE NOTICE ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> deleteNotice(int index, {String? noticeId}) async {
+    String? targetId = noticeId;
+    if (targetId == null || targetId.isEmpty) {
+      if (index < 0 || index >= _rawNotices.length) return false;
+      targetId = _rawNotices[index]['id']?.toString();
+    }
+    if (targetId == null || targetId.isEmpty) return false;
+
+    try {
+      final response = await _apiService.delete('/admin/notices/$targetId');
+      if (response.data != null && response.data['success'] == true) {
+        await fetchNotices();
+        return true;
       }
     } catch (e) {
       print('[DELETE NOTICE ERROR] $e');
     }
+    return false;
   }
 
   // Mark all notifications as read for the active flat
@@ -2209,6 +2534,33 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Switches active flat context to an Admin building (for multi-building admins
+  /// or switching from a resident-only building into an administered building) and activates Admin Mode.
+  Future<bool> switchToAdminBuilding(UserFlat targetFlat) async {
+    int idx = -1;
+    if (targetFlat.flatId != null) {
+      idx = _flats.indexWhere((f) => f.flatId == targetFlat.flatId);
+    }
+    if (idx < 0 && targetFlat.societyId != null) {
+      idx = _flats.indexWhere(
+        (f) => f.societyId == targetFlat.societyId && f.isBuildingAdmin,
+      );
+    }
+    if (idx < 0) {
+      idx = _flats.indexOf(targetFlat);
+    }
+    if (idx >= 0 && idx != _activeFlatIndex) {
+      await switchActiveFlat(idx);
+    }
+    if (_isUserAdmin || targetFlat.isBuildingAdmin) {
+      _isUserAdmin = true;
+      _isAdminMode = true;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   void setAdminBills(List<dynamic> bills) {
     _adminBills = bills;
     notifyListeners();
@@ -2216,6 +2568,21 @@ class AppStateProvider extends ChangeNotifier {
 
   void setAdminBillingMeta(Map<String, dynamic>? meta) {
     _adminBillingMeta = meta;
+    notifyListeners();
+  }
+
+  void setFlatsForTest(List<UserFlat> flats, {int activeIndex = 0}) {
+    _flats
+      ..clear()
+      ..addAll(flats);
+    _activeFlatIndex = flats.isEmpty
+        ? 0
+        : activeIndex.clamp(0, flats.length - 1);
+    notifyListeners();
+  }
+
+  void setFlatPendingRequestsForTest(List<dynamic> requests) {
+    _flatPendingRequests = List<dynamic>.from(requests);
     notifyListeners();
   }
 
@@ -2264,40 +2631,69 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  // Add rule
-  Future<void> addRule(String ruleText) async {
-    final parts = ruleText.split(':');
-    final title = parts.isNotEmpty ? parts[0].trim() : 'Rule';
-    final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+  // Add / Update / Delete rule
+  Future<bool> addRule(String ruleText, {String? title, String? description}) async {
+    String resolvedTitle;
+    String resolvedDescription;
+    if (title != null) {
+      resolvedTitle = title.trim();
+      resolvedDescription = (description ?? '').trim();
+    } else {
+      final parts = ruleText.split(':');
+      resolvedTitle = parts.isNotEmpty ? parts[0].trim() : 'Rule';
+      resolvedDescription = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+    }
 
     try {
       final response = await _apiService.post('/admin/rules', data: {
-        'title': title,
-        'description': description,
+        'title': resolvedTitle,
+        'description': resolvedDescription,
       });
       if (response.data != null && response.data['success'] == true) {
         await fetchRules();
+        return true;
       }
     } catch (e) {
       print('[ADD RULE ERROR] $e');
     }
+    return false;
+  }
+
+  Future<bool> updateRule(String ruleId, {required String title, required String description}) async {
+    try {
+      final response = await _apiService.put('/admin/rules/$ruleId', data: {
+        'title': title.trim(),
+        'description': description.trim(),
+      });
+      if (response.data != null && response.data['success'] == true) {
+        await fetchRules();
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE RULE ERROR] $e');
+    }
+    return false;
   }
 
   // Delete rule
-  Future<void> deleteRule(int index) async {
-    if (index < 0 || index >= _rawRules.length) return;
-    final ruleObj = _rawRules[index];
-    final String? ruleId = ruleObj['id']?.toString();
-    if (ruleId == null) return;
+  Future<bool> deleteRule(int index, {String? ruleId}) async {
+    String? targetId = ruleId;
+    if (targetId == null || targetId.isEmpty) {
+      if (index < 0 || index >= _rawRules.length) return false;
+      targetId = _rawRules[index]['id']?.toString();
+    }
+    if (targetId == null || targetId.isEmpty) return false;
 
     try {
-      final response = await _apiService.delete('/admin/rules/$ruleId');
+      final response = await _apiService.delete('/admin/rules/$targetId');
       if (response.data != null && response.data['success'] == true) {
         await fetchRules();
+        return true;
       }
     } catch (e) {
       print('[DELETE RULE ERROR] $e');
     }
+    return false;
   }
 
   // Generate monthly bills for flat owners
@@ -2393,7 +2789,11 @@ class AppStateProvider extends ChangeNotifier {
     try {
       final response = await _authService.approveRequest(mappingId);
       if (response.data != null && response.data['success'] == true) {
-        await fetchPendingRequests();
+        await Future.wait([
+          fetchPendingRequests(),
+          fetchAdminFlats(),
+          fetchAdminCommitteeFlats(),
+        ]);
         return true;
       }
     } catch (e) {
@@ -2406,11 +2806,130 @@ class AppStateProvider extends ChangeNotifier {
     try {
       final response = await _authService.rejectRequest(mappingId);
       if (response.data != null && response.data['success'] == true) {
-        await fetchPendingRequests();
+        await Future.wait([
+          fetchPendingRequests(),
+          fetchAdminFlats(),
+          fetchAdminCommitteeFlats(),
+        ]);
         return true;
       }
     } catch (e) {
       print('[REJECT REQUEST ERROR] $e');
+    }
+    return false;
+  }
+
+  // ─── Flat Owner Approval & Member Management Actions ──────────────────────
+  Future<void> fetchFlatPendingRequests() async {
+    if (!_isAuthenticated && _flats.every((f) => f.flatId == null || f.flatId!.isEmpty)) {
+      return;
+    }
+    _isFlatPendingLoading = true;
+    notifyListeners();
+    try {
+      final response = await _authService.getFlatPendingRequests();
+      if (response.data != null && response.data['success'] == true) {
+        _flatPendingRequests = response.data['data'] ?? [];
+      }
+    } catch (e) {
+      print('[FETCH FLAT PENDING REQUESTS ERROR] $e');
+    } finally {
+      _isFlatPendingLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> approveFlatMemberRequest(String userFlatId) async {
+    try {
+      final response = await _authService.approveFlatMemberRequest(userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[APPROVE FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> rejectFlatMemberRequest(String userFlatId) async {
+    try {
+      final response = await _authService.rejectFlatMemberRequest(userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[REJECT FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<Map<String, dynamic>?> fetchMyFlatMembers(String flatId) async {
+    try {
+      final response = await _authService.getMyFlatMembers(flatId);
+      if (response.data != null && response.data['success'] == true) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+    } catch (e) {
+      print('[FETCH MY FLAT MEMBERS ERROR] $e');
+    }
+    return null;
+  }
+
+  Future<bool> unlinkMyFlatMember(String flatId, String userFlatId) async {
+    try {
+      final response = await _authService.unlinkMyFlatMember(flatId, userFlatId);
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([fetchFlatPendingRequests(), fetchFlats()]);
+        return true;
+      }
+    } catch (e) {
+      print('[UNLINK MY FLAT MEMBER ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> updateAdminFlatOwnerDetails({
+    required String flatId,
+    String? ownerName,
+    String? ownerPhone,
+    String? residentType,
+  }) async {
+    final flatIndex = _adminFlats.indexWhere(
+      (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+    );
+    Map<String, dynamic>? prevFlatBackup;
+    if (flatIndex >= 0 && _adminFlats[flatIndex] is Map) {
+      prevFlatBackup = Map<String, dynamic>.from(_adminFlats[flatIndex] as Map);
+      if (ownerName != null) _adminFlats[flatIndex]['ownerName'] = ownerName.trim().isEmpty ? null : ownerName.trim();
+      if (ownerPhone != null) _adminFlats[flatIndex]['ownerPhone'] = ownerPhone.trim().isEmpty ? null : ownerPhone.trim();
+      if (residentType != null) _adminFlats[flatIndex]['residentType'] = residentType;
+      notifyListeners();
+    }
+
+    try {
+      final response = await _authService.updateFlatOwnerDetails(
+        flatId: flatId,
+        ownerName: ownerName,
+        ownerPhone: ownerPhone,
+        residentType: residentType,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminFlats(),
+          fetchPendingRequests(),
+          fetchAdminCommitteeFlats(),
+        ]);
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE ADMIN FLAT OWNER ERROR] $e');
+    }
+
+    if (flatIndex >= 0 && prevFlatBackup != null) {
+      _adminFlats[flatIndex] = prevFlatBackup;
+      notifyListeners();
     }
     return false;
   }
@@ -2442,7 +2961,7 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<void> fetchAdminFlats() async {
-    if (_adminFlats.isEmpty) {
+    if (!_isAuthenticated && _adminFlats.isEmpty) {
       _initializeDefaultAdminFlats();
     }
     _isAdminFlatsLoading = true;
@@ -2451,17 +2970,15 @@ class AppStateProvider extends ChangeNotifier {
       final response = await _apiService.get('/admin/flats');
       if (response.data != null && response.data['success'] == true) {
         final List<dynamic> list = response.data['data'] ?? [];
-        if (list.isNotEmpty) {
-          _adminFlats = list;
-        } else {
-          _initializeDefaultAdminFlats();
-        }
-      } else {
+        _adminFlats = list;
+      } else if (!_isAuthenticated && _adminFlats.isEmpty) {
         _initializeDefaultAdminFlats();
       }
     } catch (e) {
       print('[FETCH ADMIN FLATS ERROR] $e');
-      _initializeDefaultAdminFlats();
+      if (!_isAuthenticated && _adminFlats.isEmpty) {
+        _initializeDefaultAdminFlats();
+      }
     } finally {
       _isAdminFlatsLoading = false;
       notifyListeners();
@@ -2717,8 +3234,34 @@ class AppStateProvider extends ChangeNotifier {
     bool syncBackend = true,
   }) async {
     final cleanFlatNo = flatNumber.trim();
-    final cleanWing = wing.trim().isNotEmpty ? wing.trim().toUpperCase() : 'A';
+    final cleanWing = wing.trim().isNotEmpty ? wing.trim() : 'Main';
     final cleanRegNo = registrationNo.trim().isNotEmpty ? registrationNo.trim() : 'REG-$cleanFlatNo-$cleanWing';
+
+    if (syncBackend && _isAuthenticated) {
+      try {
+        final response = await _apiService.post('/admin/flats/manual-register', data: {
+          'flatNumber': cleanFlatNo,
+          'wing': cleanWing,
+          'residentName': residentName.trim(),
+          'phone': phone.trim(),
+          'residentType': residentType,
+          'registrationNo': cleanRegNo,
+          'preApprove': preApprove,
+        });
+        if (response.data != null && response.data['success'] == true) {
+          await Future.wait([
+            fetchAdminFlats(),
+            fetchPendingRequests(),
+            fetchAdminCommitteeFlats(),
+          ]);
+          return true;
+        }
+        return false;
+      } catch (e) {
+        print('[MANUAL REGISTER FLAT NETWORK NOTICE] $e');
+        if (_isAuthenticated) return false;
+      }
+    }
 
     final existingIndex = _adminFlats.indexWhere(
       (f) => f['flatNumber']?.toString() == cleanFlatNo && (f['wing']?.toString() == cleanWing || wing.isEmpty),
@@ -2783,24 +3326,58 @@ class AppStateProvider extends ChangeNotifier {
     }
 
     notifyListeners();
-
-    if (syncBackend) {
-      try {
-        await _apiService.post('/admin/flats/manual-register', data: {
-          'flatNumber': flatNumber,
-          'wing': wing,
-          'residentName': residentName,
-          'phone': phone,
-          'residentType': residentType,
-          'registrationNo': cleanRegNo,
-          'preApprove': preApprove,
-        });
-      } catch (e) {
-        print('[MANUAL REGISTER FLAT NETWORK NOTICE] $e');
-      }
-    }
-
     return true;
+  }
+
+  Future<String?> addAccountToFlat({
+    required String flatId,
+    required String name,
+    required String phone,
+    String role = 'RESIDENT',
+  }) async {
+    try {
+      final response = await _authService.addFlatAccount(
+        flatId: flatId,
+        name: name.trim(),
+        phone: phone.trim(),
+        role: role,
+      );
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminFlats(),
+          fetchPendingRequests(),
+        ]);
+        return null;
+      }
+      return response.data?['message']?.toString() ?? 'Failed to add account to flat.';
+    } catch (e) {
+      if (e is DioException && e.response?.data is Map) {
+        return e.response?.data['message']?.toString() ?? 'Failed to add account to flat.';
+      }
+      if (!_isAuthenticated) {
+        final flatIndex = _adminFlats.indexWhere(
+          (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
+        );
+        if (flatIndex >= 0) {
+          final accounts = List<Map<String, dynamic>>.from(_adminFlats[flatIndex]['accounts'] ?? []);
+          accounts.add({
+            'userFlatId': 'uf-$flatId-${accounts.length + 1}',
+            'name': name.trim(),
+            'phone': phone.trim(),
+            'role': role,
+            'status': 'APPROVED',
+            'isPrimaryOwner': false,
+            'joinedAt': DateTime.now().toIso8601String(),
+          });
+          _adminFlats[flatIndex]['accounts'] = accounts;
+          _adminFlats[flatIndex]['accountsCount'] = accounts.length;
+          _adminFlats[flatIndex]['activeAccountsCount'] = accounts.where((a) => a['status'] == 'APPROVED').length;
+          notifyListeners();
+        }
+        return null;
+      }
+      return 'Failed to add account to flat.';
+    }
   }
 
   // ─── Admin Flat Multi-Account Management Methods ────────────────────────────
@@ -2817,7 +3394,9 @@ class AppStateProvider extends ChangeNotifier {
     final flatIndex = _adminFlats.indexWhere(
       (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
     );
-    if (flatIndex >= 0) {
+    Map<String, dynamic>? prevFlatBackup;
+    if (flatIndex >= 0 && _adminFlats[flatIndex] is Map) {
+      prevFlatBackup = Map<String, dynamic>.from(_adminFlats[flatIndex] as Map);
       final accounts = List<Map<String, dynamic>>.from(_adminFlats[flatIndex]['accounts'] ?? []);
       accounts.removeWhere((a) => a['userFlatId']?.toString() == userFlatId || a['userId']?.toString() == userFlatId);
       _adminFlats[flatIndex]['accounts'] = accounts;
@@ -2826,10 +3405,28 @@ class AppStateProvider extends ChangeNotifier {
       _adminFlats[flatIndex]['pendingAccountsCount'] = accounts.where((a) => a['status'] == 'PENDING').length;
       notifyListeners();
     }
-    _apiService.delete('/admin/flats/$flatId/accounts/$userFlatId').catchError((e) {
+
+    try {
+      final response = await _apiService.delete('/admin/flats/$flatId/accounts/$userFlatId');
+      if (response.data != null && response.data['success'] == true) {
+        await Future.wait([
+          fetchAdminFlats(),
+          fetchPendingRequests(),
+          fetchAdminCommitteeFlats(),
+        ]);
+        return true;
+      }
+    } catch (e) {
       print('[UNLINK ACCOUNT ERROR] $e');
-      return Response(requestOptions: RequestOptions(path: ''));
-    });
+    }
+
+    if (_isAuthenticated) {
+      if (flatIndex >= 0 && prevFlatBackup != null) {
+        _adminFlats[flatIndex] = prevFlatBackup;
+        notifyListeners();
+      }
+      return false;
+    }
     return true;
   }
 
@@ -2837,14 +3434,29 @@ class AppStateProvider extends ChangeNotifier {
     final flatIndex = _adminFlats.indexWhere(
       (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
     );
+    final dynamic prevMax = flatIndex >= 0 ? _adminFlats[flatIndex]['maxAccounts'] : null;
     if (flatIndex >= 0) {
       _adminFlats[flatIndex]['maxAccounts'] = maxAccounts;
       notifyListeners();
     }
-    _apiService.patch('/admin/flats/$flatId/max-accounts', data: {'maxAccounts': maxAccounts}).catchError((e) {
+
+    try {
+      final response = await _apiService.patch('/admin/flats/$flatId/max-accounts', data: {'maxAccounts': maxAccounts});
+      if (response.data != null && response.data['success'] == true) {
+        await fetchAdminFlats();
+        return true;
+      }
+    } catch (e) {
       print('[UPDATE MAX ACCOUNTS ERROR] $e');
-      return Response(requestOptions: RequestOptions(path: ''));
-    });
+    }
+
+    if (_isAuthenticated) {
+      if (flatIndex >= 0) {
+        _adminFlats[flatIndex]['maxAccounts'] = prevMax;
+        notifyListeners();
+      }
+      return false;
+    }
     return true;
   }
 
@@ -2907,6 +3519,18 @@ class AppStateProvider extends ChangeNotifier {
         'formattedDate': formattedTime,
       };
 
+      // Backup before optimistic update
+      final prevLogSnapshot = List<Map<String, dynamic>>.from(_billStatusLogs[billId] ?? []);
+      String? prevBillStatus;
+      List<dynamic>? prevBillHistory;
+      for (var b in _adminBills) {
+        if (b['id']?.toString() == billId) {
+          prevBillStatus = b['status']?.toString();
+          prevBillHistory = List<dynamic>.from(b['statusHistory'] ?? []);
+          break;
+        }
+      }
+
       // Optimistically update local logs map & persistent SharedPreferences
       final currentLogs = List<Map<String, dynamic>>.from(_billStatusLogs[billId] ?? []);
       currentLogs.insert(0, logEntry);
@@ -2936,10 +3560,26 @@ class AppStateProvider extends ChangeNotifier {
         };
         final response = await _apiService.patch('/admin/bills/$billId/status', data: payload);
         if (response.data != null && response.data['success'] == true) {
-          await fetchAdminBills();
+          await Future.wait([fetchAdminBills(), fetchBills(), fetchDashboard()]);
+          return true;
         }
       } catch (e) {
         print('[UPDATE BILL STATUS NETWORK NOTICE] $e');
+      }
+
+      if (_isAuthenticated) {
+        // Rollback failed mutation for live authenticated sessions
+        _billStatusLogs[billId] = prevLogSnapshot;
+        await _saveBillStatusLogs();
+        for (var b in _adminBills) {
+          if (b['id']?.toString() == billId) {
+            if (prevBillStatus != null) b['status'] = prevBillStatus;
+            if (prevBillHistory != null) b['statusHistory'] = prevBillHistory;
+            break;
+          }
+        }
+        notifyListeners();
+        return false;
       }
       return true;
     } catch (e) {
@@ -3032,7 +3672,37 @@ class AppStateProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> deleteIncome(int id) async {
+  Future<bool> updateIncome(
+    String id, {
+    String? title,
+    double? amount,
+    String? category,
+    String? payerName,
+    String? paymentMethod,
+    String? notes,
+    bool? isRecurring,
+  }) async {
+    try {
+      final response = await _apiService.put('/admin/incomes/$id', data: {
+        if (title != null) 'title': title,
+        if (amount != null) 'amount': amount,
+        if (category != null) 'category': category,
+        if (payerName != null) 'payerName': payerName,
+        if (paymentMethod != null) 'paymentMethod': paymentMethod,
+        if (notes != null) 'notes': notes,
+        if (isRecurring != null) 'isRecurring': isRecurring,
+      });
+      if (response.data != null && response.data['success'] == true) {
+        await fetchIncomes();
+        return true;
+      }
+    } catch (e) {
+      print('[UPDATE INCOME ERROR] $e');
+    }
+    return false;
+  }
+
+  Future<bool> deleteIncome(String id) async {
     try {
       final response = await _apiService.delete('/admin/incomes/$id');
       if (response.data != null && response.data['success'] == true) {
@@ -3115,10 +3785,16 @@ class AppStateProvider extends ChangeNotifier {
       );
       if (response.data != null && response.data['success'] == true) {
         await Future.wait([
-          fetchAdminCommitteeFlats(),
           fetchCommitteeMembers(),
-          fetchAdminFlats(),
+          fetchFlats(),
+          checkExistingSession(),
         ]);
+        if (_isUserAdmin) {
+          await Future.wait([
+            fetchAdminCommitteeFlats(),
+            fetchAdminFlats(),
+          ]);
+        }
         return null;
       }
       return response.data?['message']?.toString() ?? 'Failed to update committee role.';
@@ -3138,10 +3814,16 @@ class AppStateProvider extends ChangeNotifier {
       );
       if (response.data != null && response.data['success'] == true) {
         await Future.wait([
-          fetchAdminCommitteeFlats(),
           fetchCommitteeMembers(),
-          fetchAdminFlats(),
+          fetchFlats(),
+          checkExistingSession(),
         ]);
+        if (_isUserAdmin) {
+          await Future.wait([
+            fetchAdminCommitteeFlats(),
+            fetchAdminFlats(),
+          ]);
+        }
         return null;
       }
       return response.data?['message']?.toString() ?? 'Failed to toggle admin access.';

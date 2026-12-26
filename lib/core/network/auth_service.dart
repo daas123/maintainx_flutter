@@ -32,12 +32,20 @@ class AuthService {
     return await _api.post('${ApiEndpoints.switchFlat}/$flatId');
   }
 
-  Future<Response> joinFlat(String buildingCode, String flatNumber, String wing, String ownerName) async {
+  Future<Response> getSocietyArchitecture(int societyId) async {
+    return await _api.get('/societies/$societyId/architecture');
+  }
+
+  Future<Response> joinFlat({
+    required String flatId,
+    String? buildingCode,
+    String? preferredApprovalTarget,
+  }) async {
     return await _api.post(ApiEndpoints.addFlat, data: {
-      'buildingCode': buildingCode,
-      'flatNumber': flatNumber,
-      'wing': wing,
-      'ownerName': ownerName,
+      'flatId': flatId,
+      if (buildingCode != null && buildingCode.isNotEmpty) 'buildingCode': buildingCode,
+      if (preferredApprovalTarget != null && preferredApprovalTarget.isNotEmpty)
+        'preferredApprovalTarget': preferredApprovalTarget,
     });
   }
 
@@ -51,5 +59,52 @@ class AuthService {
 
   Future<Response> rejectRequest(String id) async {
     return await _api.post('/admin/reject-request/$id');
+  }
+
+  // Flat Owner approval & member management
+  Future<Response> getFlatPendingRequests() async {
+    return await _api.get('/auth/flat-pending-requests');
+  }
+
+  Future<Response> approveFlatMemberRequest(String userFlatId) async {
+    return await _api.post('/auth/flat-requests/$userFlatId/approve');
+  }
+
+  Future<Response> rejectFlatMemberRequest(String userFlatId) async {
+    return await _api.post('/auth/flat-requests/$userFlatId/reject');
+  }
+
+  Future<Response> getMyFlatMembers(String flatId) async {
+    return await _api.get('/auth/flat-members/$flatId');
+  }
+
+  Future<Response> unlinkMyFlatMember(String flatId, String userFlatId) async {
+    return await _api.delete('/auth/flat-members/$flatId/$userFlatId');
+  }
+
+  Future<Response> updateFlatOwnerDetails({
+    required String flatId,
+    String? ownerName,
+    String? ownerPhone,
+    String? residentType,
+  }) async {
+    return await _api.patch('/admin/flats/$flatId/owner', data: {
+      if (ownerName != null) 'ownerName': ownerName,
+      if (ownerPhone != null) 'ownerPhone': ownerPhone,
+      if (residentType != null) 'residentType': residentType,
+    });
+  }
+
+  Future<Response> addFlatAccount({
+    required String flatId,
+    required String name,
+    required String phone,
+    String role = 'RESIDENT',
+  }) async {
+    return await _api.post('/admin/flats/$flatId/accounts', data: {
+      'name': name,
+      'phone': phone,
+      'role': role,
+    });
   }
 }
