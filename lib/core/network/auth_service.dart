@@ -87,11 +87,13 @@ class AuthService {
     String? ownerName,
     String? ownerPhone,
     String? residentType,
+    String? tenantName,
   }) async {
     return await _api.patch('/admin/flats/$flatId/owner', data: {
       if (ownerName != null) 'ownerName': ownerName,
       if (ownerPhone != null) 'ownerPhone': ownerPhone,
       if (residentType != null) 'residentType': residentType,
+      if (tenantName != null) 'tenantName': tenantName,
     });
   }
 

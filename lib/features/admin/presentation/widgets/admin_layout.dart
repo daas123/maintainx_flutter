@@ -22,16 +22,16 @@ class AdminLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppStateProvider>();
-    if (state.isAuthenticated && state.isSessionChecked && !state.hasAnyAdminAccess) {
+    if (state.isAuthenticated && state.isSessionChecked && !state.hasActiveBuildingAdminAccess) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && state.isAuthenticated && !state.hasAnyAdminAccess) {
+        if (context.mounted && state.isAuthenticated && !state.hasActiveBuildingAdminAccess) {
           state.setAdminMode(false);
           GoRouter.maybeOf(context)?.go('/dashboard');
         }
       });
-    } else if (state.isUserAdmin && !state.isAdminMode) {
+    } else if (state.hasActiveBuildingAdminAccess && state.isUserAdmin && !state.isAdminMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && state.isUserAdmin && !state.isAdminMode) {
+        if (context.mounted && state.hasActiveBuildingAdminAccess && state.isUserAdmin && !state.isAdminMode) {
           state.setAdminMode(true);
         }
       });

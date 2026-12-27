@@ -42,7 +42,7 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
         foregroundColor: AppColors.textPrimary,
         centerTitle: true,
         actions: [
-          if (stateProvider.isUserAdmin)
+          if (stateProvider.hasActiveBuildingAdminAccess)
             TextButton.icon(
               onPressed: () {
                 stateProvider.setAdminMode(true);

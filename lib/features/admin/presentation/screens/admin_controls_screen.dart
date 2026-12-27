@@ -76,7 +76,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const AdminAppBarTitle(title: 'Admin Controls'),
+        title: const AdminAppBarTitle(title: 'Admin Controls', allowSwitch: true),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8.0),
@@ -494,6 +494,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
             final int maxAccounts = flat['maxAccounts'] as int? ?? 5;
             final int pendingAcc = flat['pendingAccountsCount'] as int? ?? 0;
             final String ownerName = flat['ownerName']?.toString() ?? flat['owner']?['name']?.toString() ?? 'Unoccupied';
+            final String tenantName = (flat['tenantName'] ?? '').toString().trim();
             final String ownerPhone = (flat['ownerPhone'] ?? flat['owner']?['phone'] ?? '').toString().trim();
             final Map<String, dynamic> flatMap = flat is Map<String, dynamic>
                 ? flat
@@ -561,7 +562,9 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Resident: $ownerName ($resType)',
+                    resType == 'Tenant' && tenantName.isNotEmpty
+                        ? 'Owner: $ownerName • Tenant: $tenantName ($resType)'
+                        : 'Resident: $ownerName ($resType)',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 3),

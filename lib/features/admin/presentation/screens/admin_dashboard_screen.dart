@@ -6,6 +6,7 @@ import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
+import 'package:maintain_x/models/user_flat.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -26,6 +27,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       state.fetchAdminFlats();
       state.fetchDashboard(); // for weather data
     });
+  }
+
+  String _adminRoleLabel(UserFlat flat) {
+    switch (flat.committeeRole.trim().toUpperCase()) {
+      case 'CHAIRMAN':
+        return 'Chairman';
+      case 'SECRETARY':
+        return 'Secretary';
+      case 'TREASURER':
+        return 'Treasurer';
+      case 'COMMITTEE_MEMBER':
+        return 'Committee Member';
+      default:
+        return 'Admin';
+    }
   }
 
   Future<void> _onRefresh() async {
@@ -71,7 +87,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        toolbarHeight: 80,
+        toolbarHeight: 74,
+        titleSpacing: 16,
+        backgroundColor: AppColors.background,
+        scrolledUnderElevation: 0,
         title: Row(
           children: [
             GestureDetector(
@@ -83,8 +102,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 } catch (_) {}
               },
               child: Container(
-                width: 48,
-                height: 48,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: AppColors.primaryLight,
                   shape: BoxShape.circle,
@@ -95,15 +114,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         child: PlatformImage(
                           path: stateProvider.profileImagePath!,
                           fit: BoxFit.cover,
-                          width: 48,
-                          height: 48,
+                          width: 42,
+                          height: 42,
                         ),
                       )
                     : Center(
                         child: Text(
                           stateProvider.userName.isNotEmpty ? stateProvider.userName[0].toUpperCase() : 'A',
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primary,
                           ),
@@ -111,104 +130,47 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showAdminBuildingSwitcherSheet(context, stateProvider),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
                           child: Text(
                             activeFlat.buildingName,
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontSize: 15.5,
                                   fontWeight: FontWeight.bold,
                                 ),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          fit: FlexFit.loose,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primaryLight,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                                  ),
-                                  child: const Text(
-                                    'ADMIN ⚡',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ),
-                                if (stateProvider.flats.length > 1 || stateProvider.adminBuildingFlats.length > 1)
-                                  const Icon(
-                                    Icons.arrow_drop_down_rounded,
-                                    size: 15,
-                                    color: AppColors.primary,
-                                  ),
-                              ],
-                            ),
+                        if (stateProvider.flats.length > 1 || stateProvider.adminBuildingFlats.length > 1)
+                          const Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 16,
+                            color: AppColors.primary,
                           ),
-                        ),
                       ],
                     ),
-                    Row(
-                      children: [
-                        Flexible(
-                          fit: FlexFit.loose,
-                          child: Text(
-                            activeFlat.flatNo.trim().toLowerCase() == 'admin'
-                                ? 'Building Admin'
-                                : 'Flat ${activeFlat.flatNo}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                    const SizedBox(height: 1),
+                    Text(
+                      _adminRoleLabel(activeFlat),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontSize: 11.5,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 3),
-                          child: SizedBox(
-                            width: 3,
-                            height: 3,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: AppColors.textSecondary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Flexible(
-                          flex: 2,
-                          child: Text(
-                            'Building Administrator Console',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  color: AppColors.textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ),
-                      ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -217,69 +179,60 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () {
-                final state = Provider.of<AppStateProvider>(context, listen: false);
-                state.setAdminMode(false);
-                context.go('/dashboard');
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Row(
-                      children: const [
-                        Icon(Icons.home_rounded, color: Colors.white, size: 18),
-                        SizedBox(width: 10),
-                        Text(
-                          'Switched to Resident View',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    backgroundColor: AppColors.success,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: MediaQuery.sizeOf(context).width < 400 ? 8 : 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.home_rounded, color: AppColors.primary, size: 15),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Resident View',
-                      style: TextStyle(
-                        fontSize: MediaQuery.sizeOf(context).width < 400 ? 10.5 : 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  final state = Provider.of<AppStateProvider>(context, listen: false);
+                  state.setAdminMode(false);
+                  context.go('/dashboard');
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Row(
+                        children: const [
+                          Icon(Icons.home_rounded, color: Colors.white, size: 18),
+                          SizedBox(width: 10),
+                          Text(
+                            'Switched to Resident View',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ],
                       ),
+                      backgroundColor: AppColors.success,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      duration: const Duration(seconds: 2),
                     ),
-                  ],
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.home_rounded, color: AppColors.primary, size: 14),
+                      SizedBox(width: 4),
+                      Text(
+                        'Resident View',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 16),
         ],
       ),
       body: RefreshIndicator(

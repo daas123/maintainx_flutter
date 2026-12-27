@@ -226,9 +226,11 @@ void main() {
       await tester.pumpWidget(createTestApp(const AdminDashboardScreen(), stateProvider));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.textContaining('Flat ${stateProvider.activeFlat.flatNo}'), findsOneWidget);
-      expect(find.text('ADMIN ⚡'), findsOneWidget);
-      expect(find.text('Building Administrator Console'), findsOneWidget);
+      expect(find.text(stateProvider.activeFlat.buildingName), findsOneWidget);
+      expect(find.text('Admin'), findsOneWidget);
+      expect(find.text('ADMIN ⚡'), findsNothing);
+      expect(find.text('Building Administrator Console'), findsNothing);
+      expect(find.textContaining('Flat ${stateProvider.activeFlat.flatNo}'), findsNothing);
       expect(find.text('Outstanding Dues'), findsOneWidget);
       expect(find.text('Collection Rate'), findsOneWidget);
       expect(find.text('Administrative Controls'), findsOneWidget);

@@ -23,48 +23,29 @@ class FlatAccountsBottomSheet extends StatefulWidget {
     final flatNo = flat['flatNumber']?.toString() ?? 'N/A';
     final wing = flat['wing']?.toString() ?? 'Main';
     final nameCtrl = TextEditingController(text: flat['ownerName']?.toString() ?? '');
+    final tenantNameCtrl = TextEditingController(text: flat['tenantName']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: flat['ownerPhone']?.toString() ?? '');
     String residentType = (flat['residentType']?.toString().toUpperCase() == 'TENANT') ? 'TENANT' : 'OWNER';
 
     showDialog(
       context: context,
       builder: (ctx) => AutoDisposeScope(
-        resources: [nameCtrl, phoneCtrl],
+        resources: [nameCtrl, tenantNameCtrl, phoneCtrl],
         child: StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: Text('Update Owner — Flat $flatNo ($wing)'),
+          title: Text('Update Flat Details — Flat $flatNo ($wing)'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Set or update the Flat Owner details and mobile number. Once an owner mobile is set, future join requests for this flat go directly to the Flat Owner.',
+                  'Set or update occupancy, owner details, and mobile number. Once an owner mobile is set, future join requests for this flat go directly to the Flat Owner.',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
                 ),
                 const SizedBox(height: 14),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Flat Owner / Resident Name',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Owner Mobile Number',
-                    hintText: 'e.g. 9876543210 (leave blank to clear)',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: residentType,
+                  initialValue: residentType,
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Occupancy Type',
@@ -78,6 +59,72 @@ class FlatAccountsBottomSheet extends StatefulWidget {
                   onChanged: (val) {
                     if (val != null) setDlgState(() => residentType = val);
                   },
+                ),
+                const SizedBox(height: 12),
+                if (residentType == 'TENANT')
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Owner & Tenant Details',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Owner Name',
+                            border: OutlineInputBorder(),
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: tenantNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Tenant Name',
+                            hintText: 'Enter tenant full name',
+                            border: OutlineInputBorder(),
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Owner Name',
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Owner Mobile Number',
+                    hintText: 'e.g. 9876543210 (leave blank to clear)',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
                 ),
               ],
             ),
@@ -96,6 +143,7 @@ class FlatAccountsBottomSheet extends StatefulWidget {
                 final provider = Provider.of<AppStateProvider>(context, listen: false);
                 final messenger = ScaffoldMessenger.of(context);
                 final ownerNameText = nameCtrl.text.trim();
+                final tenantNameText = residentType == 'TENANT' ? tenantNameCtrl.text.trim() : '';
                 final ownerPhoneText = phoneCtrl.text.trim();
                 Navigator.pop(ctx);
                 final ok = await provider.updateAdminFlatOwnerDetails(
@@ -103,21 +151,22 @@ class FlatAccountsBottomSheet extends StatefulWidget {
                   ownerName: ownerNameText,
                   ownerPhone: ownerPhoneText,
                   residentType: residentType,
+                  tenantName: tenantNameText,
                 );
                 if (context.mounted) {
                   messenger.showSnackBar(
                     SnackBar(
                       content: Text(
                         ok
-                            ? 'Owner details updated for Flat $flatNo!'
-                            : 'Failed to update owner details. Please try again.',
+                            ? 'Flat details updated for Flat $flatNo!'
+                            : 'Failed to update flat details. Please try again.',
                       ),
                       backgroundColor: ok ? AppColors.success : AppColors.error,
                     ),
                   );
                 }
               },
-              child: const Text('Save Owner'),
+              child: const Text('Save'),
             ),
           ],
         ),

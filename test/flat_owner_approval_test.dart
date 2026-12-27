@@ -227,9 +227,20 @@ void main() {
       await tester.tap(editOwnerBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Update Owner'), findsOneWidget);
-      expect(find.text('Flat Owner / Resident Name'), findsOneWidget);
+      expect(find.textContaining('Update Flat Details'), findsOneWidget);
+      expect(find.text('Owner Name'), findsOneWidget);
       expect(find.text('Owner Mobile Number'), findsOneWidget);
+      expect(find.text('Tenant Name'), findsNothing);
+
+      // Selecting Tenant reveals Owner & Tenant Details with both Owner Name and Tenant Name
+      await tester.tap(find.text('Owner'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tenant').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Owner & Tenant Details'), findsOneWidget);
+      expect(find.text('Owner Name'), findsOneWidget);
+      expect(find.text('Tenant Name'), findsOneWidget);
     });
 
     testWidgets('FlatAccountsBottomSheet hides Admin Approve/Reject for FLAT_OWNER pending requests', (tester) async {

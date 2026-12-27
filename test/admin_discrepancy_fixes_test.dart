@@ -7,6 +7,7 @@ import 'package:maintain_x/features/admin/presentation/screens/admin_billing_scr
 import 'package:maintain_x/features/admin/presentation/screens/admin_controls_screen.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_expenses_screen.dart';
+import 'package:maintain_x/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:maintain_x/features/profile/presentation/screens/profile_screen.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
@@ -93,7 +94,10 @@ void main() {
       await tester.pumpWidget(_wrap(const AdminDashboardScreen(), provider));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Building Administrator Console'), findsOneWidget);
+      expect(find.text(provider.activeFlat.buildingName), findsOneWidget);
+      expect(find.text('Admin'), findsOneWidget);
+      expect(find.text('ADMIN ⚡'), findsNothing);
+      expect(find.text('Building Administrator Console'), findsNothing);
       expect(find.text('Verification Queue'), findsOneWidget);
       expect(find.text('Announcements'), findsOneWidget);
       expect(find.text('Rule Manager'), findsOneWidget);
@@ -315,21 +319,76 @@ void main() {
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
 
-      // 2. Sub-screens (Billing & Controls) also show the active Building Name in AppBar
+      // 2. Billing tab displays active Building Name without switcher; Controls tab allows switching
       await tester.pumpWidget(_wrap(const AdminBillingScreen(), provider));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining('al meena apt'), findsWidgets);
+      expect(find.text('al meena apt'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down_rounded), findsNothing);
+      await tester.tap(find.text('al meena apt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Switch Building / Portal'), findsNothing);
 
-      // 3. ProfileScreen shows Admin portal card & Building Admin badges even when active flat is non-admin (Pearl aosis)
+      await tester.pumpWidget(_wrap(const AdminControlsScreen(initialTabIndex: 0), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('al meena apt'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_down_rounded), findsOneWidget);
+      await tester.tap(find.text('al meena apt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Switch Building / Portal'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      // 3. When active flat is non-admin (Pearl aosis), DashboardScreen & ProfileScreen top card hide Admin switch mode
       provider.setFlatsForTest(provider.flats, activeIndex: 0);
       provider.setAdminMode(false);
+      await tester.pumpWidget(_wrap(const DashboardScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(provider.hasActiveBuildingAdminAccess, isFalse);
+      expect(provider.isUserAdmin, isFalse);
+      expect(find.text('Admin Portal'), findsNothing);
+
       await tester.pumpWidget(_wrap(const ProfileScreen(), provider));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(provider.hasAnyAdminAccess, isTrue);
-      expect(find.textContaining('Admin Portal'), findsWidgets);
+      expect(provider.hasActiveBuildingAdminAccess, isFalse);
+      expect(find.textContaining('Active Role'), findsNothing);
+      expect(find.textContaining('Resident Portal'), findsNothing);
+      expect(find.text('Pearl aosis'), findsWidgets);
+      expect(find.text('Resident View'), findsNothing);
+      expect(find.text('Admin Portal'), findsNothing);
       expect(find.text('Building Admin'), findsNWidgets(2));
       expect(find.text('Admin Console'), findsNWidgets(2));
+
+      // 4. Switching active flat to admin building (al meena apt) enables Admin Portal switch on both Dashboard & Profile
+      provider.setFlatsForTest(provider.flats, activeIndex: 1);
+      provider.setAdminMode(false);
+      await tester.pumpWidget(_wrap(const DashboardScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(provider.hasActiveBuildingAdminAccess, isTrue);
+      expect(provider.isUserAdmin, isTrue);
+      expect(find.text('Admin Portal'), findsOneWidget);
+
+      await tester.pumpWidget(_wrap(const ProfileScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('al meena apt'), findsWidgets);
+      expect(find.text('Resident View'), findsOneWidget);
+      expect(find.text('Admin Portal'), findsOneWidget);
+
+      // 5. ProfileScreen for non-admin user shows only current building name at top and hides portal switch
+      final residentProvider = AppStateProvider();
+      residentProvider.setFlatsForTest([
+        makeFlat(societyId: 5, flatId: 'f-pearl', flatNo: '304', buildingName: 'Pearl aosis', isAdmin: false),
+      ], activeIndex: 0);
+      await tester.pumpWidget(_wrap(const ProfileScreen(), residentProvider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(residentProvider.hasAnyAdminAccess, isFalse);
+      expect(residentProvider.hasActiveBuildingAdminAccess, isFalse);
+      expect(find.text('Pearl aosis'), findsWidgets);
+      expect(find.textContaining('Active Role'), findsNothing);
+      expect(find.text('Resident View'), findsNothing);
+      expect(find.text('Admin Portal'), findsNothing);
     });
   });
 }

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:maintain_x/features/billing/presentation/screens/billing_screen.dart';
+import 'package:maintain_x/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:maintain_x/features/expenses/presentation/screens/expenses_screen.dart';
 import 'package:maintain_x/features/notices/presentation/screens/notices_screen.dart';
 import 'package:maintain_x/features/rules/presentation/screens/rules_screen.dart';
@@ -82,6 +83,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(stateProvider.isAdminMode, isFalse);
+    });
+
+    testWidgets('DashboardScreen displays active building name at top without greeting or weather', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      stateProvider.setAdminMode(false);
+      await tester.pumpWidget(_wrapWithProvider(const DashboardScreen(), stateProvider));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text(stateProvider.activeFlat.buildingName), findsWidgets);
+      expect(find.text('Good Morning'), findsNothing);
+      expect(find.text('Good Afternoon'), findsNothing);
+      expect(find.text('Good Evening'), findsNothing);
+      expect(find.textContaining('°C'), findsNothing);
+      expect(find.textContaining('AQI'), findsNothing);
     });
   });
 }

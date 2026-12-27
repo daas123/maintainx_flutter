@@ -6,62 +6,65 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
 /// Shared AppBar title for Admin Portal tabs so the active Building Name
-/// is always visible in top navigation and tappable to switch buildings.
+/// is always visible in top navigation, with building switching optionally enabled.
 class AdminAppBarTitle extends StatelessWidget {
   final String title;
+  final bool allowSwitch;
 
   const AdminAppBarTitle({
     super.key,
     required this.title,
+    this.allowSwitch = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppStateProvider>();
     final activeFlat = provider.activeFlat;
-    final canSwitch = provider.flats.length > 1 || provider.adminBuildingFlats.length > 1;
-    final subtitleText = activeFlat.flatNo.trim().toLowerCase() == 'admin'
-        ? activeFlat.buildingName
-        : '${activeFlat.buildingName} • ${activeFlat.flatDisplayLabel}';
+    final canSwitch = allowSwitch && (provider.flats.length > 1 || provider.adminBuildingFlats.length > 1);
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                activeFlat.buildingName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+            if (canSwitch)
+              const Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 16,
+                color: AppColors.primary,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    if (!canSwitch) return content;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => showAdminBuildingSwitcherSheet(context, provider),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  subtitleText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              if (canSwitch)
-                const Icon(
-                  Icons.arrow_drop_down_rounded,
-                  size: 16,
-                  color: AppColors.primary,
-                ),
-            ],
-          ),
-        ],
-      ),
+      child: content,
     );
   }
 }

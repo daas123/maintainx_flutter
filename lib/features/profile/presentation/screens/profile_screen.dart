@@ -33,84 +33,67 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Role Switcher Card
-                if (provider.hasAnyAdminAccess)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 20),
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: provider.isAdminMode
-                            ? [AppColors.primary, AppColors.primary.withValues(alpha: 0.85)]
-                            : [Colors.white, Colors.white],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: provider.isAdminMode ? Colors.transparent : AppColors.border,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (provider.isAdminMode ? AppColors.primary : Colors.black)
-                              .withValues(alpha: 0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        )
-                      ],
+                // Top Building Card (with Resident View / Admin Portal switch when user has admin access)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 20),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: provider.isAdminMode
+                          ? [AppColors.primary, AppColors.primary.withValues(alpha: 0.85)]
+                          : [Colors.white, Colors.white],
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: provider.isAdminMode
-                                    ? Colors.white.withValues(alpha: 0.2)
-                                    : AppColors.primaryLight,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                provider.isAdminMode ? Icons.shield_rounded : Icons.home_rounded,
-                                color: provider.isAdminMode ? Colors.white : AppColors.primary,
-                                size: 20,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: provider.isAdminMode ? Colors.transparent : AppColors.border,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (provider.isAdminMode ? AppColors.primary : Colors.black)
+                            .withValues(alpha: 0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      )
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: provider.isAdminMode
+                                  ? Colors.white.withValues(alpha: 0.2)
+                                  : AppColors.primaryLight,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.apartment_rounded,
+                              color: provider.isAdminMode ? Colors.white : AppColors.primary,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              activeFlat.buildingName.isNotEmpty
+                                  ? activeFlat.buildingName
+                                  : 'No Building Selected',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: provider.isAdminMode ? Colors.white : AppColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Active Role: ${provider.isAdminMode ? "Admin Console" : "Resident Portal"}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14.5,
-                                      color: provider.isAdminMode ? Colors.white : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    provider.isAdminMode
-                                        ? 'Managing ${activeFlat.buildingName} (${activeFlat.flatDisplayLabel})'
-                                        : (provider.adminBuildingFlats.isNotEmpty
-                                            ? 'Admin access: ${provider.adminBuildingFlats.map((f) => f.buildingName).join(', ')}'
-                                            : 'Personal dues, maintenance tickets & utilities'),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: provider.isAdminMode
-                                          ? Colors.white.withValues(alpha: 0.85)
-                                          : AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
+                      ),
+                      if (provider.hasActiveBuildingAdminAccess) ...[
                         const SizedBox(height: 14),
                         // 2-Way Segmented Switcher Pills
                         Container(
@@ -193,8 +176,8 @@ class ProfileScreen extends StatelessWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(9),
                                   onTap: () async {
-                                    if (!provider.isAdminMode || !activeFlat.isBuildingAdmin) {
-                                      await provider.switchToAdminBuilding(provider.adminActiveFlat);
+                                    if (!provider.isAdminMode) {
+                                      await provider.switchToAdminBuilding(provider.activeFlat);
                                       if (!context.mounted) return;
                                       context.go('/admin/dashboard');
                                       ScaffoldMessenger.of(context).showSnackBar(
@@ -258,8 +241,9 @@ class ProfileScreen extends StatelessWidget {
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
+                ),
 
                 // 1. Premium User Card
                 Container(
@@ -566,12 +550,15 @@ class ProfileScreen extends StatelessWidget {
                                                 children: [
                                                   Icon(Icons.shield_rounded, size: 11, color: AppColors.primary),
                                                   SizedBox(width: 3),
-                                                  Text(
-                                                    'Building Admin',
-                                                    style: TextStyle(
-                                                      fontSize: 9.5,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: AppColors.primary,
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Building Admin',
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 9.5,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: AppColors.primary,
+                                                      ),
                                                     ),
                                                   ),
                                                 ],

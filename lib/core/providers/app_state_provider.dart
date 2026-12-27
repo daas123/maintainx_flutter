@@ -562,10 +562,14 @@ class AppStateProvider extends ChangeNotifier {
         }
         _activeFlatIndex = resolvedIdx >= 0 ? resolvedIdx : 0;
 
-        if (_activeFlatIndex >= 0 &&
-            _activeFlatIndex < _flats.length &&
-            _flats[_activeFlatIndex].isBuildingAdmin) {
-          _isUserAdmin = true;
+        if (_flats.isNotEmpty &&
+            _activeFlatIndex >= 0 &&
+            _activeFlatIndex < _flats.length) {
+          final active = _flats[_activeFlatIndex];
+          _isUserAdmin = active.approvalStatus == 'APPROVED' && active.isBuildingAdmin;
+          if (!_isUserAdmin) {
+            _isAdminMode = false;
+          }
         }
         notifyListeners();
 
@@ -1367,10 +1371,17 @@ class AppStateProvider extends ChangeNotifier {
   /// True if the user is Admin of the active flat OR any connected building.
   bool get hasAnyAdminAccess => _isUserAdmin || adminBuildingFlats.isNotEmpty;
 
+  /// True only if the CURRENTLY SELECTED building grants Admin access.
+  bool get hasActiveBuildingAdminAccess {
+    if (_flats.isEmpty) return _isUserAdmin;
+    final current = activeFlat;
+    return current.approvalStatus == 'APPROVED' && current.isBuildingAdmin;
+  }
+
   /// Returns the active building if it has Admin access, otherwise the first Admin building.
   UserFlat get adminActiveFlat {
     final current = activeFlat;
-    if (current.isBuildingAdmin || _isUserAdmin) return current;
+    if (current.isBuildingAdmin || (_flats.isEmpty && _isUserAdmin)) return current;
     final admins = adminBuildingFlats;
     return admins.isNotEmpty ? admins.first : current;
   }
@@ -2083,10 +2094,26 @@ class AppStateProvider extends ChangeNotifier {
       if (_flats[index].approvalStatus != 'APPROVED') {
         return;
       }
+      final targetFlat = _flats[index];
+      final isTargetAdmin =
+          targetFlat.approvalStatus == 'APPROVED' && targetFlat.isBuildingAdmin;
       _activeFlatIndex = index;
+      _isUserAdmin = isTargetAdmin;
+      if (!isTargetAdmin) {
+        _isAdminMode = false;
+        _adminFlats.clear();
+        _adminBills.clear();
+        _adminBillsSummary = null;
+        _adminBillingMeta = null;
+        _pendingRequests.clear();
+        _adminCommitteeFlats.clear();
+        _adminCommitteeSummary = null;
+        _incomes.clear();
+        _totalIncomes = 0.0;
+      }
       notifyListeners();
 
-      final flatId = _flats[index].flatId;
+      final flatId = targetFlat.flatId;
       if (flatId != null) {
         try {
           final response = await _authService.switchFlat(flatId);
@@ -2101,7 +2128,7 @@ class AppStateProvider extends ChangeNotifier {
                 phone: userJson?['phone']?.toString(),
               );
               if (userJson != null) {
-                final isAdmin = userJson['role'] == 'ADMIN';
+                final isAdmin = (userJson['role'] == 'ADMIN') && isTargetAdmin;
                 _isUserAdmin = isAdmin;
                 if (!isAdmin) {
                   _isAdminMode = false;
@@ -2552,8 +2579,13 @@ class AppStateProvider extends ChangeNotifier {
     if (idx >= 0 && idx != _activeFlatIndex) {
       await switchActiveFlat(idx);
     }
-    if (_isUserAdmin || targetFlat.isBuildingAdmin) {
+    if (targetFlat.approvalStatus == 'APPROVED' && targetFlat.isBuildingAdmin) {
       _isUserAdmin = true;
+      _isAdminMode = true;
+      notifyListeners();
+      return true;
+    }
+    if (_flats.isEmpty && _isUserAdmin) {
       _isAdminMode = true;
       notifyListeners();
       return true;
@@ -2578,6 +2610,13 @@ class AppStateProvider extends ChangeNotifier {
     _activeFlatIndex = flats.isEmpty
         ? 0
         : activeIndex.clamp(0, flats.length - 1);
+    if (_flats.isNotEmpty) {
+      final current = _flats[_activeFlatIndex];
+      _isUserAdmin = current.approvalStatus == 'APPROVED' && current.isBuildingAdmin;
+      if (!_isUserAdmin) {
+        _isAdminMode = false;
+      }
+    }
     notifyListeners();
   }
 
@@ -2895,6 +2934,7 @@ class AppStateProvider extends ChangeNotifier {
     String? ownerName,
     String? ownerPhone,
     String? residentType,
+    String? tenantName,
   }) async {
     final flatIndex = _adminFlats.indexWhere(
       (f) => f['id']?.toString() == flatId || f['flatNumber']?.toString() == flatId,
@@ -2905,6 +2945,12 @@ class AppStateProvider extends ChangeNotifier {
       if (ownerName != null) _adminFlats[flatIndex]['ownerName'] = ownerName.trim().isEmpty ? null : ownerName.trim();
       if (ownerPhone != null) _adminFlats[flatIndex]['ownerPhone'] = ownerPhone.trim().isEmpty ? null : ownerPhone.trim();
       if (residentType != null) _adminFlats[flatIndex]['residentType'] = residentType;
+      final nextType = (_adminFlats[flatIndex]['residentType'] ?? 'OWNER').toString().toUpperCase();
+      if (nextType != 'TENANT') {
+        _adminFlats[flatIndex]['tenantName'] = null;
+      } else if (tenantName != null) {
+        _adminFlats[flatIndex]['tenantName'] = tenantName.trim().isEmpty ? null : tenantName.trim();
+      }
       notifyListeners();
     }
 
@@ -2914,6 +2960,7 @@ class AppStateProvider extends ChangeNotifier {
         ownerName: ownerName,
         ownerPhone: ownerPhone,
         residentType: residentType,
+        tenantName: tenantName,
       );
       if (response.data != null && response.data['success'] == true) {
         await Future.wait([

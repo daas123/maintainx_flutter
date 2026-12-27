@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
-import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
 
@@ -21,14 +20,17 @@ class DashboardScreen extends StatelessWidget {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        toolbarHeight: 80,
+        toolbarHeight: 74,
+        titleSpacing: 16,
+        backgroundColor: AppColors.background,
+        scrolledUnderElevation: 0,
         title: Row(
           children: [
             GestureDetector(
               onTap: () => context.go('/profile'),
               child: Container(
-                width: 48,
-                height: 48,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: AppColors.primaryLight,
                   shape: BoxShape.circle,
@@ -39,15 +41,15 @@ class DashboardScreen extends StatelessWidget {
                         child: PlatformImage(
                           path: stateProvider.profileImagePath!,
                           fit: BoxFit.cover,
-                          width: 48,
-                          height: 48,
+                          width: 42,
+                          height: 42,
                         ),
                       )
                     : Center(
                         child: Text(
                           stateProvider.userName.isNotEmpty ? stateProvider.userName[0].toUpperCase() : 'S',
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primary,
                           ),
@@ -55,156 +57,140 @@ class DashboardScreen extends StatelessWidget {
                       ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          activeFlat.flatDisplayLabel,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (stateProvider.isAdminMode) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                          ),
-                          child: const Text(
-                            'ADMIN ⚡',
-                            style: TextStyle(
-                              fontSize: 9,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _showDashboardFlatSwitcher(context, stateProvider),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        activeFlat.flatNo.trim().toLowerCase() == 'admin'
+                            ? 'Building Admin'
+                            : 'Flat ${activeFlat.flatNo}',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontSize: 15.5,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () => _showDashboardFlatSwitcher(context, stateProvider),
-                    child: Row(
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
                           child: Text(
-                            '${stateProvider.userName} • ${activeFlat.buildingName}',
+                            activeFlat.buildingName,
                             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 11.5,
+                                ),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const Icon(Icons.arrow_drop_down, color: AppColors.primary, size: 16),
+                        if (stateProvider.flats.length > 1)
+                          const Icon(Icons.arrow_drop_down_rounded, color: AppColors.primary, size: 16),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
         ),
         actions: [
-          if (stateProvider.hasAnyAdminAccess) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 22),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () async {
-                  final adminFlats = stateProvider.adminBuildingFlats;
-                  if (adminFlats.length > 1 && !stateProvider.activeFlat.isBuildingAdmin) {
-                    showAdminBuildingSwitcherSheet(context, stateProvider);
-                    return;
-                  }
-                  await stateProvider.switchToAdminBuilding(stateProvider.adminActiveFlat);
-                  if (!context.mounted) return;
-                  context.go('/admin/dashboard');
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              'Switched to ${stateProvider.activeFlat.buildingName} Admin Portal',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+          if (stateProvider.hasActiveBuildingAdminAccess)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () async {
+                    await stateProvider.switchToAdminBuilding(stateProvider.activeFlat);
+                    if (!context.mounted) return;
+                    context.go('/admin/dashboard');
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Switched to ${stateProvider.activeFlat.buildingName} Admin Portal',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: AppColors.primary,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.shield_rounded, color: AppColors.primary, size: 15),
-                      SizedBox(width: 5),
-                      Text(
-                        'Admin Portal',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                          ],
                         ),
+                        backgroundColor: AppColors.primary,
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        duration: const Duration(seconds: 2),
                       ),
-                    ],
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.shield_rounded, color: AppColors.primary, size: 14),
+                        SizedBox(width: 4),
+                        Text(
+                          'Admin Portal',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          GestureDetector(
-            onTap: () => context.push('/notifications'),
-            child: Stack(
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(right: 16),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: const Icon(Icons.notifications_none, color: AppColors.textPrimary, size: 20),
-                ),
-                if (unreadNotifications > 0)
-                  Positioned(
-                    right: 20,
-                    top: 4,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
+          Center(
+            child: GestureDetector(
+              onTap: () => context.push('/notifications'),
+              child: Stack(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(right: 16),
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
                     ),
-                  )
-              ],
+                    child: const Icon(Icons.notifications_none, color: AppColors.textPrimary, size: 19),
+                  ),
+                  if (unreadNotifications > 0)
+                    Positioned(
+                      right: 19,
+                      top: 3,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
+                      ),
+                    )
+                ],
+              ),
             ),
           ),
         ],
@@ -221,8 +207,8 @@ class DashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Ambient Greeting & Weather/AQI Widget
-              _buildAmbientGreetingAndWeather(context, stateProvider),
+              // Active Building Card
+              _buildActiveBuildingCard(context, stateProvider),
               const SizedBox(height: 20),
 
               // Flat Owner Pending Member Join Requests Banner
@@ -1343,136 +1329,100 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  // 1. Ambient Greeting & Live Weather/AQI Widget
-  Widget _buildAmbientGreetingAndWeather(BuildContext context, AppStateProvider provider) {
-    final hour = DateTime.now().hour;
-    String greeting;
-    IconData greetingIcon;
-    if (hour < 12) {
-      greeting = 'Good Morning';
-      greetingIcon = Icons.light_mode_rounded;
-    } else if (hour < 17) {
-      greeting = 'Good Afternoon';
-      greetingIcon = Icons.wb_sunny_rounded;
-    } else {
-      greeting = 'Good Evening';
-      greetingIcon = Icons.dark_mode_rounded;
-    }
+  // 1. Active Building Visibility Card
+  Widget _buildActiveBuildingCard(BuildContext context, AppStateProvider provider) {
+    final activeFlat = provider.activeFlat;
+    final buildingName = activeFlat.buildingName.isNotEmpty
+        ? activeFlat.buildingName
+        : 'No Building Selected';
+    final flatSubtitle =
+        'Flat ${activeFlat.flatNo}${activeFlat.city.isNotEmpty ? " • ${activeFlat.city}" : ""}';
 
-    final city = provider.activeFlat.city;
-    String weatherTemp = '27°C';
-    String aqiText = 'Good (38) 🟢';
-
-    if (provider.dashboardData != null && provider.dashboardData!['weather'] != null) {
-      final weather = provider.dashboardData!['weather'];
-      weatherTemp = weather['temperature'] ?? '27°C';
-      final condition = weather['condition'] ?? 'Good';
-      final aqi = weather['aqi'] ?? 38;
-      
-      String aqiIndicator = '🟢';
-      if (aqi > 150) {
-        aqiIndicator = '🔴';
-      } else if (aqi > 50) {
-        aqiIndicator = '🟡';
-      }
-      aqiText = '$condition ($aqi) $aqiIndicator';
-      if (weather['greeting'] != null) {
-        greeting = weather['greeting'];
-      }
-    } else {
-      if (city.contains('Mumbai')) {
-        weatherTemp = '31°C';
-        aqiText = 'Moderate (78) 🟡';
-      } else if (city.contains('Pune')) {
-        weatherTemp = '25°C';
-        aqiText = 'Excellent (28) 🟢';
-      } else if (city.contains('Bangalore')) {
-        weatherTemp = '24°C';
-        aqiText = 'Excellent (32) 🟢';
-      }
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+        onTap: () => _showDashboardFlatSwitcher(context, provider),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.border),
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Icon(greetingIcon, color: Colors.orangeAccent, size: 22),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: AppColors.primaryLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.apartment_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      buildingName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      flatSubtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (provider.flats.length > 1) ...[
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        greeting,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        provider.userName,
-                        style: const TextStyle(
-                          fontSize: 15,
+                        'Switch',
+                        style: TextStyle(
+                          fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: AppColors.primary,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
+                      SizedBox(width: 2),
+                      Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.primary, size: 16),
                     ],
                   ),
                 ),
               ],
-            ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.cloud_queue_rounded, color: AppColors.primary, size: 16),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      '$weatherTemp • $aqiText',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
