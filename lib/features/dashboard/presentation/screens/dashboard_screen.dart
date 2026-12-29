@@ -6,6 +6,7 @@ import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
 import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
 import 'package:maintain_x/models/user_flat.dart';
+import 'package:maintain_x/shared/widgets/loading_overlay.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -113,7 +114,11 @@ class DashboardScreen extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () async {
-                    await stateProvider.switchToAdminBuilding(stateProvider.activeFlat);
+                    await runWithLoadingOverlay(
+                      context,
+                      () => stateProvider.switchToAdminBuilding(stateProvider.activeFlat),
+                      message: 'Opening Admin Portal...',
+                    );
                     if (!context.mounted) return;
                     context.go('/admin/dashboard');
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -195,14 +200,23 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await stateProvider.fetchDashboard();
-          await stateProvider.fetchFlats();
-        },
-        color: AppColors.primary,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+      body: Column(
+        children: [
+          if (stateProvider.isAuthenticated && stateProvider.isDashboardLoading)
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppColors.primary,
+              backgroundColor: AppColors.primaryLight,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await stateProvider.fetchDashboard();
+                await stateProvider.fetchFlats();
+              },
+              color: AppColors.primary,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -476,6 +490,9 @@ class DashboardScreen extends StatelessWidget {
           ),
         ),
       ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -680,12 +697,12 @@ class DashboardScreen extends StatelessWidget {
                   shrinkWrap: true,
                   physics: const ClampingScrollPhysics(),
                   itemCount: provider.flats.length,
-                  itemBuilder: (context, index) {
+                  itemBuilder: (itemCtx, index) {
                     final flat = provider.flats[index];
                     final isActive = index == provider.activeFlatIndex;
 
                     return GestureDetector(
-                      onTap: () {
+                      onTap: () async {
                         if (flat.approvalStatus == 'PENDING') {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -704,9 +721,14 @@ class DashboardScreen extends StatelessWidget {
                           );
                           return;
                         }
+                        Navigator.pop(itemCtx);
                         if (!isActive) {
-                          provider.switchActiveFlat(index);
-                          Navigator.pop(context);
+                          await runWithLoadingOverlay(
+                            context,
+                            () => provider.switchActiveFlat(index),
+                            message: 'Switching building...',
+                          );
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Row(
@@ -726,8 +748,6 @@ class DashboardScreen extends StatelessWidget {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           );
-                        } else {
-                          Navigator.pop(context);
                         }
                       },
                       child: Container(
@@ -1679,6 +1699,8 @@ class DashboardScreen extends StatelessWidget {
       }
     }
 
+    bool isVoting = false;
+
     return StatefulBuilder(
       builder: (context, setState) {
         return Container(
@@ -1740,24 +1762,54 @@ class DashboardScreen extends StatelessWidget {
               if (!hasVoted) ...[
                 for (int i = 0; i < options.length; i++) ...[
                   if (i > 0) const SizedBox(height: 8),
-                  _buildPollOptionButton(options[i], () async {
-                    if (pollId != null) {
-                      await provider.castVote(pollId.toString(), i);
-                    } else {
-                      setState(() {
-                        hasVoted = true;
-                        votedIndex = i;
-                        votes = List.from(votes);
-                        percentages = List.from(percentages);
-                        votes[i]++;
-                        final total = votes.reduce((a, b) => a + b);
-                        for (int j = 0; j < percentages.length; j++) {
-                          percentages[j] = ((votes[j] / total) * 100).round();
-                        }
-                      });
-                    }
-                  }),
-                ]
+                  _buildPollOptionButton(
+                    options[i],
+                    isVoting
+                        ? null
+                        : () async {
+                            if (pollId != null) {
+                              setState(() => isVoting = true);
+                              try {
+                                await provider.castVote(pollId.toString(), i);
+                              } finally {
+                                if (context.mounted) {
+                                  setState(() => isVoting = false);
+                                }
+                              }
+                            } else {
+                              setState(() {
+                                hasVoted = true;
+                                votedIndex = i;
+                                votes = List.from(votes);
+                                percentages = List.from(percentages);
+                                votes[i]++;
+                                final total = votes.reduce((a, b) => a + b);
+                                for (int j = 0; j < percentages.length; j++) {
+                                  percentages[j] = ((votes[j] / total) * 100).round();
+                                }
+                              });
+                            }
+                          },
+                  ),
+                ],
+                if (isVoting) ...[
+                  const SizedBox(height: 12),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Submitting vote...',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                      ),
+                    ],
+                  ),
+                ],
               ] else ...[
                 for (int i = 0; i < options.length; i++) ...[
                   if (i > 0) const SizedBox(height: 10),
@@ -1784,7 +1836,7 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPollOptionButton(String label, VoidCallback onTap) {
+  Widget _buildPollOptionButton(String label, VoidCallback? onTap) {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton(

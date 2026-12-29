@@ -150,7 +150,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             child: InkWell(
               key: const Key('expense_period_filter_button'),
               borderRadius: BorderRadius.circular(20),
-              onTap: () => _openFilterScreen(stateProvider),
+              onTap: stateProvider.isExpensesLoading
+                  ? null
+                  : () => _openFilterScreen(stateProvider),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(

@@ -29,39 +29,53 @@ class _RulesScreenState extends State<RulesScreen> {
       appBar: AppBar(
         title: const Text('Society Rules'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () => stateProvider.fetchRules(),
-        color: AppColors.primary,
-        child: activeFlat.rules.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(40.0),
-                      child: Text(
-                        'No rules published for this building.',
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
-                ],
-              )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(20),
-                itemCount: activeFlat.rules.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final rule = activeFlat.rules[index];
-                  final parts = rule.split(':');
-                  final title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
-                  final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
+      body: Column(
+        children: [
+          if (stateProvider.isAuthenticated && stateProvider.isRulesLoading && activeFlat.rules.isNotEmpty)
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppColors.primary,
+              backgroundColor: AppColors.primaryLight,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => stateProvider.fetchRules(),
+              color: AppColors.primary,
+              child: stateProvider.isAuthenticated && stateProvider.isRulesLoading && activeFlat.rules.isEmpty
+                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                  : activeFlat.rules.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(40.0),
+                                child: Text(
+                                  'No rules published for this building.',
+                                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            )
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(20),
+                          itemCount: activeFlat.rules.length,
+                          separatorBuilder: (context, index) => const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final rule = activeFlat.rules[index];
+                            final parts = rule.split(':');
+                            final title = parts.isNotEmpty ? parts[0].trim() : 'Rule ${index + 1}';
+                            final description = parts.length > 1 ? parts.sublist(1).join(':').trim() : '';
 
-                  return _buildRuleItem(title, description);
-                },
-              ),
+                            return _buildRuleItem(title, description);
+                          },
+                        ),
+            ),
+          ),
+        ],
       ),
     );
   }

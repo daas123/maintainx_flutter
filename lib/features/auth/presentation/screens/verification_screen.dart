@@ -13,6 +13,7 @@ class VerificationScreen extends StatefulWidget {
 
 class _VerificationScreenState extends State<VerificationScreen> {
   bool _isRefreshing = false;
+  bool _isLoggingOut = false;
 
   void _handleRefresh() async {
     setState(() => _isRefreshing = true);
@@ -43,10 +44,18 @@ class _VerificationScreenState extends State<VerificationScreen> {
   }
 
   void _handleLogout() async {
-    final state = Provider.of<AppStateProvider>(context, listen: false);
-    await state.logout();
-    if (mounted) {
-      context.go('/login');
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+    try {
+      final state = Provider.of<AppStateProvider>(context, listen: false);
+      await state.logout();
+      if (mounted) {
+        context.go('/login');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoggingOut = false);
+      }
     }
   }
 
@@ -79,11 +88,17 @@ class _VerificationScreenState extends State<VerificationScreen> {
         ),
         actions: [
           TextButton.icon(
-            onPressed: _handleLogout,
-            icon: const Icon(Icons.logout, color: AppColors.error, size: 18),
-            label: const Text(
-              'Logout',
-              style: TextStyle(
+            onPressed: _isLoggingOut ? null : _handleLogout,
+            icon: _isLoggingOut
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(color: AppColors.error, strokeWidth: 2),
+                  )
+                : const Icon(Icons.logout, color: AppColors.error, size: 18),
+            label: Text(
+              _isLoggingOut ? 'Logging out...' : 'Logout',
+              style: const TextStyle(
                 color: AppColors.error,
                 fontWeight: FontWeight.bold,
                 fontSize: 14,

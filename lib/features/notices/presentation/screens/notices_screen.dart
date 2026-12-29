@@ -56,43 +56,51 @@ class _NoticesScreenState extends State<NoticesScreen> {
             ),
           ),
           
+          if (stateProvider.isAuthenticated && stateProvider.isNoticesLoading && filteredNotices.isNotEmpty)
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppColors.primary,
+              backgroundColor: AppColors.primaryLight,
+            ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => stateProvider.fetchNotices(),
               color: AppColors.primary,
-              child: filteredNotices.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        Center(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 40, vertical: 80),
-                            child: Text(
-                              'No notices in this category.',
-                              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+              child: stateProvider.isAuthenticated && stateProvider.isNoticesLoading && filteredNotices.isEmpty
+                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                  : filteredNotices.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 40, vertical: 80),
+                                child: Text(
+                                  'No notices in this category.',
+                                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            )
+                          ],
                         )
-                      ],
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: filteredNotices.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 16),
-                      itemBuilder: (context, index) {
-                        final notice = filteredNotices[index];
-                        return _buildNoticeCard(
-                          tag: notice.tag,
-                          tagColor: notice.tagColor,
-                          tagBg: notice.tagBg,
-                          date: notice.date,
-                          title: notice.title,
-                          description: notice.description,
-                        );
-                      },
-                    ),
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          itemCount: filteredNotices.length,
+                          separatorBuilder: (context, index) => const SizedBox(height: 16),
+                          itemBuilder: (context, index) {
+                            final notice = filteredNotices[index];
+                            return _buildNoticeCard(
+                              tag: notice.tag,
+                              tagColor: notice.tagColor,
+                              tagBg: notice.tagBg,
+                              date: notice.date,
+                              title: notice.title,
+                              description: notice.description,
+                            );
+                          },
+                        ),
             ),
           ),
           const SizedBox(height: 16),

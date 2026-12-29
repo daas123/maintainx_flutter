@@ -6,6 +6,7 @@ import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/widgets/platform_image.dart';
 import 'package:maintain_x/features/profile/presentation/widgets/flat_members_bottom_sheet.dart';
+import 'package:maintain_x/shared/widgets/loading_overlay.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -177,7 +178,11 @@ class ProfileScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(9),
                                   onTap: () async {
                                     if (!provider.isAdminMode) {
-                                      await provider.switchToAdminBuilding(provider.activeFlat);
+                                      await runWithLoadingOverlay(
+                                        context,
+                                        () => provider.switchToAdminBuilding(provider.activeFlat),
+                                        message: 'Opening Admin Portal...',
+                                      );
                                       if (!context.mounted) return;
                                       context.go('/admin/dashboard');
                                       ScaffoldMessenger.of(context).showSnackBar(
@@ -446,7 +451,7 @@ class ProfileScreen extends StatelessWidget {
                     final isActive = index == provider.activeFlatIndex;
 
                     return GestureDetector(
-                      onTap: () {
+                      onTap: () async {
                         if (flat.approvalStatus == 'PENDING') {
                           final msg = flat.approvalTarget == 'FLAT_OWNER'
                               ? 'Verification pending. Waiting for your Flat Owner to approve.'
@@ -469,7 +474,12 @@ class ProfileScreen extends StatelessWidget {
                           return;
                         }
                         if (!isActive) {
-                          provider.switchActiveFlat(index);
+                          await runWithLoadingOverlay(
+                            context,
+                            () => provider.switchActiveFlat(index),
+                            message: 'Switching building...',
+                          );
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Row(
@@ -701,7 +711,11 @@ class ProfileScreen extends StatelessWidget {
                                       if (flat.isBuildingAdmin)
                                         ElevatedButton(
                                           onPressed: () async {
-                                            await provider.switchToAdminBuilding(flat);
+                                            await runWithLoadingOverlay(
+                                              context,
+                                              () => provider.switchToAdminBuilding(flat),
+                                              message: 'Opening Admin Console...',
+                                            );
                                             if (context.mounted) {
                                               context.go('/admin/dashboard');
                                             }
@@ -786,7 +800,11 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 GestureDetector(
                   onTap: () async {
-                    await provider.logout();
+                    await runWithLoadingOverlay(
+                      context,
+                      () => provider.logout(),
+                      message: 'Logging out...',
+                    );
                     if (context.mounted) {
                       context.go('/login');
                     }

@@ -2981,13 +2981,25 @@ class AppStateProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> generateMonthlyMaintenanceBills(int month, int year, double amount) async {
+  Future<bool> generateMonthlyMaintenanceBills(
+    int month,
+    int year,
+    double amount, {
+    String penaltyMode = 'NONE',
+    int minUnpaidMonths = 3,
+    double defaulterPenaltyAmount = 0,
+    String? defaulterPenaltyNote,
+  }) async {
     _lastBillActionMessage = '';
     try {
       final response = await _billService.generateBills(
         month: month,
         year: year,
         overrideAmount: amount,
+        penaltyMode: penaltyMode,
+        minUnpaidMonths: minUnpaidMonths,
+        defaulterPenaltyAmount: defaulterPenaltyAmount,
+        defaulterPenaltyNote: defaulterPenaltyNote,
       );
       if (response.data != null && response.data['success'] == true) {
         _lastBillActionMessage = response.data['message']?.toString() ?? 'Bills generated successfully!';
@@ -3641,24 +3653,99 @@ class AppStateProvider extends ChangeNotifier {
     double? lateFee,
     double? fineAmount,
     String? fineReason,
+    bool removeFine = false,
+    String? fineNote,
     double? deductionAmount,
     String? deductionReason,
   }) async {
-    try {
-      final payload = <String, dynamic>{};
-      if (baseAmount != null) payload['baseAmount'] = baseAmount;
-      if (lateFee != null) payload['lateFee'] = lateFee;
-      if (fineAmount != null) payload['fineAmount'] = fineAmount;
-      if (fineReason != null) payload['fineReason'] = fineReason;
-      if (deductionAmount != null) payload['deductionAmount'] = deductionAmount;
-      if (deductionReason != null) payload['deductionReason'] = deductionReason;
+    _lastBillActionMessage = '';
+    final payload = <String, dynamic>{};
+    if (baseAmount != null) payload['baseAmount'] = baseAmount;
+    if (lateFee != null) payload['lateFee'] = lateFee;
+    if (fineAmount != null) payload['fineAmount'] = fineAmount;
+    if (fineReason != null) payload['fineReason'] = fineReason;
+    if (removeFine) payload['removeFine'] = true;
+    if (fineNote != null && fineNote.trim().isNotEmpty) {
+      payload['fineNote'] = fineNote.trim();
+    }
+    if (deductionAmount != null) payload['deductionAmount'] = deductionAmount;
+    if (deductionReason != null) payload['deductionReason'] = deductionReason;
 
+    if (!_isAuthenticated) {
+      for (final b in _adminBills) {
+        if (b['id']?.toString() == billId) {
+          final double prevFine = double.tryParse(b['fineAmount']?.toString() ?? '0') ?? 0.0;
+          final double nextBase = baseAmount ?? (double.tryParse(b['baseAmount']?.toString() ?? '0') ?? 0.0);
+          final double nextLateFee = lateFee ?? (double.tryParse(b['lateFee']?.toString() ?? '0') ?? 0.0);
+          final double nextDeduction = deductionAmount ?? (double.tryParse(b['deductionAmount']?.toString() ?? '0') ?? 0.0);
+          final double nextFine = removeFine ? 0.0 : (fineAmount ?? prevFine);
+          final String? nextFineReason = removeFine ? null : (fineReason ?? b['fineReason']?.toString());
+          final double nextTotal = (nextBase + nextLateFee + nextFine - nextDeduction).clamp(0.0, double.infinity);
+
+          b['baseAmount'] = nextBase;
+          b['lateFee'] = nextLateFee;
+          b['deductionAmount'] = nextDeduction;
+          if (deductionReason != null) b['deductionReason'] = deductionReason;
+          b['fineAmount'] = nextFine;
+          if (nextFineReason == null) {
+            b.remove('fineReason');
+          } else {
+            b['fineReason'] = nextFineReason;
+          }
+          b['totalAmount'] = nextTotal;
+
+          final noteText = fineNote?.trim() ?? '';
+          if (removeFine || nextFine != prevFine || noteText.isNotEmpty) {
+            final entryType = removeFine
+                ? 'FINE_REMOVED'
+                : (prevFine > 0 ? 'FINE_EDITED' : 'FINE_IMPOSED');
+            final logEntry = <String, dynamic>{
+              'id': DateTime.now().millisecondsSinceEpoch.toString(),
+              'entryType': entryType,
+              'previousStatus': (b['status'] ?? 'PENDING').toString(),
+              'newStatus': (b['status'] ?? 'PENDING').toString(),
+              'previousFine': prevFine,
+              'newFine': nextFine,
+              if (nextFineReason != null) 'fineReason': nextFineReason,
+              'reason': noteText.isNotEmpty
+                  ? noteText
+                  : (removeFine
+                      ? 'Fine removed by Admin'
+                      : 'Fine updated from ₹${prevFine.toStringAsFixed(0)} to ₹${nextFine.toStringAsFixed(0)}'),
+              'changedBy': _userName,
+              'changedByPhone': _userPhone,
+              'fromAccount': '$_userName (Admin - $_userPhone)',
+              'timestamp': DateTime.now().toIso8601String(),
+            };
+            final logs = List<Map<String, dynamic>>.from(_billStatusLogs[billId] ?? []);
+            logs.insert(0, logEntry);
+            _billStatusLogs[billId] = logs;
+            final history = List<dynamic>.from(b['statusHistory'] ?? []);
+            history.insert(0, logEntry);
+            b['statusHistory'] = history;
+          }
+          notifyListeners();
+          _lastBillActionMessage = removeFine
+              ? 'Fine removed with audit note.'
+              : 'Bill adjusted successfully.';
+          return true;
+        }
+      }
+    }
+
+    try {
       final response = await _apiService.patch('/admin/bills/$billId/adjust', data: payload);
       if (response.data != null && response.data['success'] == true) {
+        _lastBillActionMessage = response.data['message']?.toString() ?? 'Bill adjusted successfully.';
         await fetchAdminBills();
         return true;
       }
+      _lastBillActionMessage = response.data?['message']?.toString() ?? 'Failed to adjust bill.';
     } catch (e) {
+      if (e is DioException) {
+        final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : null;
+        _lastBillActionMessage = msg ?? 'Failed to adjust bill.';
+      }
       print('[ADJUST BILL ERROR] $e');
     }
     return false;

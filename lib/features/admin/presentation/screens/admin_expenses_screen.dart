@@ -149,6 +149,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
     final TextEditingController descController = TextEditingController();
     final messenger = ScaffoldMessenger.of(this.context);
     String? inlineError;
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -312,61 +313,86 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () async {
-                          final double? amt = double.tryParse(amountController.text.trim());
-                          final desc = descController.text.trim();
-                          if (amt == null || amt <= 0) {
-                            setSheetState(() => inlineError = 'Please enter a valid amount');
-                            return;
-                          }
-                          if (desc.isEmpty) {
-                            setSheetState(() => inlineError = 'Description is required');
-                            return;
-                          }
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final double? amt = double.tryParse(amountController.text.trim());
+                                final desc = descController.text.trim();
+                                if (amt == null || amt <= 0) {
+                                  setSheetState(() => inlineError = 'Please enter a valid amount');
+                                  return;
+                                }
+                                if (desc.isEmpty) {
+                                  setSheetState(() => inlineError = 'Description is required');
+                                  return;
+                                }
 
-                          Navigator.pop(sheetCtx);
-                          setState(() => _isLoading = true);
+                                setSheetState(() {
+                                  isSaving = true;
+                                  inlineError = null;
+                                });
+                                if (mounted) setState(() => _isLoading = true);
 
-                          try {
-                            final res = await _api.post('/admin/expenses', data: {
-                              'category': selectedCategory,
-                              'amount': amt,
-                              'description': desc,
-                              'month': selectedMonth,
-                              'year': selectedYear,
-                              'isRecurring': isRecurring,
-                            });
+                                try {
+                                  final res = await _api.post('/admin/expenses', data: {
+                                    'category': selectedCategory,
+                                    'amount': amt,
+                                    'description': desc,
+                                    'month': selectedMonth,
+                                    'year': selectedYear,
+                                    'isRecurring': isRecurring,
+                                  });
 
-                            if (res.data != null && res.data['success'] == true) {
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  const SnackBar(content: Text('Expense added successfully!'), backgroundColor: AppColors.success),
-                                );
-                              }
-                              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                              final targetMonthStr = '${months[selectedMonth - 1]} $selectedYear';
-                              await _loadExpenses(monthName: targetMonthStr);
-                              if (mounted) {
-                                await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
-                              }
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              messenger.showSnackBar(
-                                const SnackBar(content: Text('Failed to post expense'), backgroundColor: AppColors.error),
-                              );
-                            }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _isLoading = false);
-                            }
-                          }
-                        },
+                                  if (res.data != null && res.data['success'] == true) {
+                                    if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(content: Text('Expense added successfully!'), backgroundColor: AppColors.success),
+                                      );
+                                    }
+                                    final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                    final targetMonthStr = '${months[selectedMonth - 1]} $selectedYear';
+                                    await _loadExpenses(monthName: targetMonthStr);
+                                    if (mounted) {
+                                      await Provider.of<AppStateProvider>(this.context, listen: false).fetchExpenses();
+                                    }
+                                  } else {
+                                    if (sheetCtx.mounted) {
+                                      setSheetState(() {
+                                        isSaving = false;
+                                        inlineError = res.data?['message']?.toString() ?? 'Failed to post expense';
+                                      });
+                                    }
+                                  }
+                                } catch (e) {
+                                  if (sheetCtx.mounted) {
+                                    setSheetState(() {
+                                      isSaving = false;
+                                      inlineError = 'Failed to post expense';
+                                    });
+                                  }
+                                  if (mounted) {
+                                    messenger.showSnackBar(
+                                      const SnackBar(content: Text('Failed to post expense'), backgroundColor: AppColors.error),
+                                    );
+                                  }
+                                } finally {
+                                  if (mounted) {
+                                    setState(() => _isLoading = false);
+                                  }
+                                }
+                              },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: const Text('Post Expense', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: isSaving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Text('Post Expense', style: TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -722,6 +748,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
     final TextEditingController notesController = TextEditingController(
       text: existingItem?['notes']?.toString() ?? '',
     );
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -959,61 +986,73 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () async {
-                          final title = titleController.text.trim();
-                          final double? amt = double.tryParse(amountController.text.trim());
-                          if (title.isEmpty) {
-                            setSheetState(() => inlineError = 'Please enter a title');
-                            return;
-                          }
-                          if (amt == null || amt <= 0) {
-                            setSheetState(() => inlineError = 'Please enter a valid amount');
-                            return;
-                          }
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final title = titleController.text.trim();
+                                final double? amt = double.tryParse(amountController.text.trim());
+                                if (title.isEmpty) {
+                                  setSheetState(() => inlineError = 'Please enter a title');
+                                  return;
+                                }
+                                if (amt == null || amt <= 0) {
+                                  setSheetState(() => inlineError = 'Please enter a valid amount');
+                                  return;
+                                }
 
-                          Navigator.pop(sheetCtx);
+                                setSheetState(() {
+                                  isSaving = true;
+                                  inlineError = null;
+                                });
 
-                          final bool success = isEdit
-                              ? await state.updateIncome(
-                                  existingItem['id'].toString(),
-                                  title: title,
-                                  amount: amt,
-                                  category: selectedCategory,
-                                  payerName: payerController.text.trim(),
-                                  paymentMethod: selectedPaymentMethod,
-                                  notes: notesController.text.trim(),
-                                  isRecurring: isRecurring,
-                                )
-                              : await state.createIncome(
-                                  title: title,
-                                  amount: amt,
-                                  category: selectedCategory,
-                                  payerName: payerController.text.trim().isNotEmpty ? payerController.text.trim() : null,
-                                  month: selectedMonth,
-                                  year: selectedYear,
-                                  paymentMethod: selectedPaymentMethod,
-                                  notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : null,
-                                  isRecurring: isRecurring,
-                                );
+                                final bool success = isEdit
+                                    ? await state.updateIncome(
+                                        existingItem['id'].toString(),
+                                        title: title,
+                                        amount: amt,
+                                        category: selectedCategory,
+                                        payerName: payerController.text.trim(),
+                                        paymentMethod: selectedPaymentMethod,
+                                        notes: notesController.text.trim(),
+                                        isRecurring: isRecurring,
+                                      )
+                                    : await state.createIncome(
+                                        title: title,
+                                        amount: amt,
+                                        category: selectedCategory,
+                                        payerName: payerController.text.trim().isNotEmpty ? payerController.text.trim() : null,
+                                        month: selectedMonth,
+                                        year: selectedYear,
+                                        paymentMethod: selectedPaymentMethod,
+                                        notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : null,
+                                        isRecurring: isRecurring,
+                                      );
 
-                          if (mounted) {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  success
-                                      ? (isEdit ? 'Society revenue updated!' : 'Society revenue recorded successfully!')
-                                      : 'Failed to save revenue.',
-                                ),
-                                backgroundColor: success ? AppColors.success : AppColors.error,
-                              ),
-                            );
-                          }
-                        },
+                                if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        success
+                                            ? (isEdit ? 'Society revenue updated!' : 'Society revenue recorded successfully!')
+                                            : 'Failed to save revenue.',
+                                      ),
+                                      backgroundColor: success ? AppColors.success : AppColors.error,
+                                    ),
+                                  );
+                                }
+                              },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: Text(isEdit ? 'Save Revenue Changes' : 'Record Revenue', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        child: isSaving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : Text(isEdit ? 'Save Revenue Changes' : 'Record Revenue', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -1067,6 +1106,14 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (_isLoading && _expenses.isNotEmpty) ...[
+                          const LinearProgressIndicator(
+                            minHeight: 3,
+                            color: AppColors.primary,
+                            backgroundColor: AppColors.primaryLight,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         // Filter dropdowns
                         Row(
                           children: [
@@ -1093,11 +1140,13 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                     items: _availableMonths.map((m) {
                                       return DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5)));
                                     }).toList(),
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        _loadExpenses(monthName: val);
-                                      }
-                                    },
+                                    onChanged: _isLoading
+                                        ? null
+                                        : (val) {
+                                            if (val != null) {
+                                              _loadExpenses(monthName: val);
+                                            }
+                                          },
                                   ),
                                 ),
                               ),
@@ -1489,6 +1538,16 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                   ),
 
                   // SUB-TAB VIEW: Maintenance or Others
+                  if (stateProvider.isAuthenticated &&
+                      ((_incomeSubTab == 'Maintenance' && stateProvider.isAdminBillsLoading) ||
+                          (_incomeSubTab == 'Others' && stateProvider.isIncomesLoading))) ...[
+                    const LinearProgressIndicator(
+                      minHeight: 3,
+                      color: AppColors.primary,
+                      backgroundColor: AppColors.primaryLight,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_incomeSubTab == 'Maintenance')
                     _buildMaintenanceIncomeSection(stateProvider)
                   else
@@ -1998,33 +2057,50 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> with SingleTi
                                 final incomeId = item['id']?.toString() ?? '';
                                 showDialog(
                                   context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: const Text('Delete Revenue Record?'),
-                                    content: Text('Are you sure you want to delete "$title" (₹$amt)?'),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(ctx),
-                                        child: const Text('Cancel'),
+                                  builder: (ctx) {
+                                    bool isDeleting = false;
+                                    return StatefulBuilder(
+                                      builder: (ctx, setDlgState) => AlertDialog(
+                                        title: const Text('Delete Revenue Record?'),
+                                        content: Text('Are you sure you want to delete "$title" (₹$amt)?'),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: isDeleting ? null : () => Navigator.pop(ctx),
+                                            child: const Text('Cancel'),
+                                          ),
+                                          ElevatedButton(
+                                            onPressed: isDeleting
+                                                ? null
+                                                : () async {
+                                                    if (incomeId.isEmpty) {
+                                                      Navigator.pop(ctx);
+                                                      return;
+                                                    }
+                                                    setDlgState(() => isDeleting = true);
+                                                    final ok = await stateProvider.deleteIncome(incomeId);
+                                                    if (ctx.mounted) Navigator.pop(ctx);
+                                                    if (mounted) {
+                                                      messenger.showSnackBar(
+                                                        SnackBar(
+                                                          content: Text(ok ? 'Income record deleted!' : 'Failed to delete income record.'),
+                                                          backgroundColor: ok ? AppColors.success : AppColors.error,
+                                                        ),
+                                                      );
+                                                    }
+                                                  },
+                                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+                                            child: isDeleting
+                                                ? const SizedBox(
+                                                    width: 16,
+                                                    height: 16,
+                                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                                  )
+                                                : const Text('Delete'),
+                                          ),
+                                        ],
                                       ),
-                                      ElevatedButton(
-                                        onPressed: () async {
-                                          Navigator.pop(ctx);
-                                          if (incomeId.isEmpty) return;
-                                          final ok = await stateProvider.deleteIncome(incomeId);
-                                          if (mounted) {
-                                            messenger.showSnackBar(
-                                              SnackBar(
-                                                content: Text(ok ? 'Income record deleted!' : 'Failed to delete income record.'),
-                                                backgroundColor: ok ? AppColors.success : AppColors.error,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-                                        child: const Text('Delete'),
-                                      ),
-                                    ],
-                                  ),
+                                    );
+                                  },
                                 );
                               },
                             ),

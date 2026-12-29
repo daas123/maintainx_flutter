@@ -6,6 +6,7 @@ import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/admin_building_switcher.dart';
 import 'package:maintain_x/features/admin/presentation/widgets/flat_accounts_bottom_sheet.dart';
 import 'package:maintain_x/shared/widgets/auto_dispose_scope.dart';
+import 'package:maintain_x/shared/widgets/loading_overlay.dart';
 
 import 'package:maintain_x/models/committee_member.dart';
 
@@ -20,6 +21,7 @@ class AdminControlsScreen extends StatefulWidget {
 class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _committeeSearchQuery = '';
+  String? _togglingAdminFlatId;
 
   @override
   void initState() {
@@ -105,9 +107,13 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                     ],
                   ),
                 );
-                if (confirm == true) {
+                if (confirm == true && context.mounted) {
                   final state = Provider.of<AppStateProvider>(context, listen: false);
-                  await state.logout();
+                  await runWithLoadingOverlay(
+                    context,
+                    () => state.logout(),
+                    message: 'Logging out...',
+                  );
                   if (context.mounted) {
                     context.go('/login');
                   }
@@ -866,21 +872,30 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                         const SizedBox(width: 8),
                         Expanded(
                           child: ElevatedButton.icon(
-                            onPressed: () async {
-                              final err = await provider.toggleFlatAdminAccess(flatId, isBuildingAdmin: !isAdmin);
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    err ??
-                                        (!isAdmin
-                                            ? 'Admin access granted to Flat $flatNo'
-                                            : 'Admin access removed from Flat $flatNo'),
-                                  ),
-                                  backgroundColor: err != null ? AppColors.error : AppColors.success,
-                                ),
-                              );
-                            },
+                            onPressed: _togglingAdminFlatId == flatId
+                                ? null
+                                : () async {
+                                    setState(() => _togglingAdminFlatId = flatId);
+                                    try {
+                                      final err = await provider.toggleFlatAdminAccess(flatId, isBuildingAdmin: !isAdmin);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            err ??
+                                                (!isAdmin
+                                                    ? 'Admin access granted to Flat $flatNo'
+                                                    : 'Admin access removed from Flat $flatNo'),
+                                          ),
+                                          backgroundColor: err != null ? AppColors.error : AppColors.success,
+                                        ),
+                                      );
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _togglingAdminFlatId = null);
+                                      }
+                                    }
+                                  },
                             style: ElevatedButton.styleFrom(
                               elevation: 0,
                               backgroundColor: isAdmin ? const Color(0xFFF59E0B) : AppColors.background,
@@ -891,12 +906,23 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
                                 side: BorderSide(color: isAdmin ? const Color(0xFFD97706) : AppColors.border),
                               ),
                             ),
-                            icon: Icon(
-                              isAdmin ? Icons.shield_rounded : Icons.admin_panel_settings_outlined,
-                              size: 15,
-                            ),
+                            icon: _togglingAdminFlatId == flatId
+                                ? SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      color: isAdmin ? Colors.white : AppColors.primary,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Icon(
+                                    isAdmin ? Icons.shield_rounded : Icons.admin_panel_settings_outlined,
+                                    size: 15,
+                                  ),
                             label: Text(
-                              isAdmin ? 'Admin ON' : 'Grant Admin',
+                              _togglingAdminFlatId == flatId
+                                  ? 'Updating...'
+                                  : (isAdmin ? 'Admin ON' : 'Grant Admin'),
                               style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1275,31 +1301,47 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          title: const Text('Delete Notice', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: Text('Are you sure you want to permanently delete notice: "$title"?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(dialogCtx);
-                final ok = await provider.deleteNotice(index, noticeId: noticeId);
-                if (!mounted) return;
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(ok ? 'Deleted notice: $title' : 'Failed to delete notice.'),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
-              child: const Text('Delete'),
-            ),
-          ],
+        bool isDeleting = false;
+        return StatefulBuilder(
+          builder: (dialogCtx, setDlgState) => AlertDialog(
+            backgroundColor: Colors.white,
+            title: const Text('Delete Notice', style: TextStyle(fontWeight: FontWeight.bold)),
+            content: Text('Are you sure you want to permanently delete notice: "$title"?'),
+            actions: [
+              TextButton(
+                onPressed: isDeleting ? null : () => Navigator.pop(dialogCtx),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              ),
+              ElevatedButton(
+                onPressed: isDeleting
+                    ? null
+                    : () async {
+                        setDlgState(() => isDeleting = true);
+                        try {
+                          final ok = await provider.deleteNotice(index, noticeId: noticeId);
+                          if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(ok ? 'Deleted notice: $title' : 'Failed to delete notice.'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        } catch (_) {
+                          if (dialogCtx.mounted) setDlgState(() => isDeleting = false);
+                        }
+                      },
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+                child: isDeleting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text('Delete'),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -1581,31 +1623,47 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          title: const Text('Delete Rule', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: Text('Are you sure you want to permanently delete rule: "$title"?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(dialogCtx);
-                final ok = await provider.deleteRule(index, ruleId: ruleId);
-                if (!mounted) return;
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(ok ? 'Deleted rule: $title' : 'Failed to delete rule.'),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
-              child: const Text('Delete'),
-            ),
-          ],
+        bool isDeleting = false;
+        return StatefulBuilder(
+          builder: (dialogCtx, setDlgState) => AlertDialog(
+            backgroundColor: Colors.white,
+            title: const Text('Delete Rule', style: TextStyle(fontWeight: FontWeight.bold)),
+            content: Text('Are you sure you want to permanently delete rule: "$title"?'),
+            actions: [
+              TextButton(
+                onPressed: isDeleting ? null : () => Navigator.pop(dialogCtx),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              ),
+              ElevatedButton(
+                onPressed: isDeleting
+                    ? null
+                    : () async {
+                        setDlgState(() => isDeleting = true);
+                        try {
+                          final ok = await provider.deleteRule(index, ruleId: ruleId);
+                          if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(ok ? 'Deleted rule: $title' : 'Failed to delete rule.'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        } catch (_) {
+                          if (dialogCtx.mounted) setDlgState(() => isDeleting = false);
+                        }
+                      },
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+                child: isDeleting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text('Delete'),
+              ),
+            ],
+          ),
         );
       },
     );

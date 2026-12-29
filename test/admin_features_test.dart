@@ -15,7 +15,7 @@ Widget createTestApp(Widget child, AppStateProvider provider) {
 
 void main() {
   group('Admin Billing & Statutory Features Tests', () {
-    testWidgets('AdminBillingScreen renders simple senior-friendly bill dialog with registration month window and duplicate lock', (WidgetTester tester) async {
+    testWidgets('AdminBillingScreen renders Month & Year dropdowns allowing old completed bills while locking already generated periods', (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -25,9 +25,12 @@ void main() {
         'registrationYear': 2026,
         'currentMonth': 12,
         'currentYear': 2026,
+        'maxBillableMonth': 11,
+        'maxBillableYear': 2026,
         'defaultMaintenanceAmount': 3000,
         'generatedMonths': [
           {'month': 9, 'year': 2026},
+          {'month': 11, 'year': 2026},
         ],
       });
 
@@ -48,19 +51,41 @@ void main() {
       expect(find.text('Generate Bills'), findsOneWidget);
       expect(find.text('Flat Maintenance Bills'), findsOneWidget);
 
-      // Tap Generate Bills button to open simplified dialog
+      // Tap Generate Bills button to open Month & Year dropdown dialog
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
-      // Verify months only from September 2026 up to November 2026 (completed prior month in Dec) in order
-      expect(find.text('August 2026'), findsNothing);
-      expect(find.text('December 2026'), findsNothing);
-      expect(find.text('September 2026'), findsOneWidget);
-      expect(find.text('October 2026'), findsOneWidget);
-      expect(find.text('November 2026'), findsOneWidget);
-      expect(find.text('Already Generated'), findsOneWidget);
+      // Default selection picks latest ungenerated completed month (October 2026)
+      expect(find.byKey(const Key('bill_month_dropdown')), findsOneWidget);
+      expect(find.byKey(const Key('bill_year_dropdown')), findsOneWidget);
       expect(find.text('Ready'), findsOneWidget);
-      expect(find.text('Waiting Order'), findsOneWidget);
+      expect(find.text('October 2026 is available to generate.'), findsOneWidget);
+      final genBtnReady = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Generate for All Flats'));
+      expect(genBtnReady.onPressed, isNotNull);
+
+      // Switching Year dropdown to an older year (2025, pre-registration) keeps Generate enabled
+      await tester.tap(find.byKey(const Key('bill_year_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2025').last);
+      await tester.pumpAndSettle();
+      expect(find.text('October 2025 is available to generate.'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      // Switching back to 2026 and choosing already-generated November 2026 locks Generate
+      await tester.tap(find.byKey(const Key('bill_year_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2026').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('bill_month_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('November (Done)').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Already Generated'), findsOneWidget);
+      expect(find.text('November 2026 bills are already generated.'), findsOneWidget);
+      final genBtnDone = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Generate for All Flats'));
+      expect(genBtnDone.onPressed, isNull);
 
       // Expand optional breakdown preview
       await tester.tap(find.text('View Standard Bill Split (Optional)'));
@@ -76,7 +101,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('AdminBillingScreen disables Generate when all months since registration are already generated', (WidgetTester tester) async {
+    testWidgets('AdminBillingScreen allows selecting old pre-registration months even when recent completed months are already generated', (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -107,13 +132,12 @@ void main() {
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
-      expect(find.text('November 2026'), findsOneWidget);
-      expect(find.text('December 2026'), findsNothing);
-      expect(find.text('Already Generated'), findsOneWidget);
-      expect(find.textContaining('All completed months up to November 2026 are already generated.'), findsOneWidget);
+      // Auto-picks ungenerated October 2026 (even though registrationMonth was Nov 2026)
+      expect(find.text('October 2026 is available to generate.'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
 
       final genBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Generate for All Flats'));
-      expect(genBtn.onPressed, isNull);
+      expect(genBtn.onPressed, isNotNull);
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -444,6 +468,143 @@ void main() {
         flatIds.add(fid);
       }
       expect(hasDuplicate, isFalse);
+    });
+
+    testWidgets('Generate Bills dialog supports No Penalty, Custom 1-3 Months, and Strict 3+ Months defaulter rules with live flat match counts', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+      provider.setAdminBillingMeta({
+        'registrationMonth': 1,
+        'registrationYear': 2026,
+        'currentMonth': 12,
+        'currentYear': 2026,
+        'maxBillableMonth': 11,
+        'maxBillableYear': 2026,
+        'defaultMaintenanceAmount': 3000,
+        'generatedMonths': [
+          {'month': 8, 'year': 2026},
+          {'month': 9, 'year': 2026},
+          {'month': 10, 'year': 2026},
+        ],
+      });
+      provider.setAdminBills([
+        // Flat A-101 has 3 unpaid prior months (Aug, Sep, Oct)
+        {'id': 'b1', 'flatId': 'f1', 'month': 8, 'year': 2026, 'status': 'OVERDUE', 'totalAmount': 3000, 'flat': {'id': 'f1', 'flatNumber': '101', 'wing': 'A'}},
+        {'id': 'b2', 'flatId': 'f1', 'month': 9, 'year': 2026, 'status': 'OVERDUE', 'totalAmount': 3000, 'flat': {'id': 'f1', 'flatNumber': '101', 'wing': 'A'}},
+        {'id': 'b3', 'flatId': 'f1', 'month': 10, 'year': 2026, 'status': 'PENDING', 'totalAmount': 3000, 'flat': {'id': 'f1', 'flatNumber': '101', 'wing': 'A'}},
+        // Flat A-102 has 2 unpaid prior months (Sep, Oct)
+        {'id': 'b4', 'flatId': 'f2', 'month': 9, 'year': 2026, 'status': 'PENDING', 'totalAmount': 3000, 'flat': {'id': 'f2', 'flatNumber': '102', 'wing': 'A'}},
+        {'id': 'b5', 'flatId': 'f2', 'month': 10, 'year': 2026, 'status': 'PENDING', 'totalAmount': 3000, 'flat': {'id': 'f2', 'flatNumber': '102', 'wing': 'A'}},
+      ]);
+
+      await tester.pumpWidget(createTestApp(const AdminBillingScreen(), provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Generate Bills'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('3. Defaulter Penalty Rule (Optional)'), findsOneWidget);
+      expect(find.byKey(const Key('penalty_mode_none')), findsOneWidget);
+      expect(find.byKey(const Key('penalty_mode_custom')), findsOneWidget);
+      expect(find.byKey(const Key('penalty_mode_strict_3')), findsOneWidget);
+
+      // Select Custom (1-3 Mo) -> defaults to 2+ Months (matches both f1 & f2)
+      await tester.ensureVisible(find.byKey(const Key('penalty_mode_custom')));
+      await tester.tap(find.byKey(const Key('penalty_mode_custom')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('penalty_min_months_1')), findsOneWidget);
+      expect(find.byKey(const Key('penalty_min_months_2')), findsOneWidget);
+      expect(find.byKey(const Key('penalty_min_months_3')), findsOneWidget);
+      expect(find.textContaining('2 flat(s) match 2+ unpaid prior month(s)'), findsOneWidget);
+      expect(find.byKey(const Key('defaulter_penalty_amount_field')), findsOneWidget);
+      expect(find.byKey(const Key('defaulter_penalty_note_field')), findsOneWidget);
+
+      // Select Strict 3+ Months -> matches only f1 (1 flat)
+      await tester.tap(find.byKey(const Key('penalty_mode_strict_3')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 flat(s) match 3+ unpaid prior month(s)'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Admin can edit an existing fine and remove a fine with mandatory note and see it in logs', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+      provider.setAdminBills([
+        {
+          'id': 'bill-fine-1',
+          'flatId': 'f1',
+          'month': 11,
+          'year': 2026,
+          'baseAmount': 3000.0,
+          'fineAmount': 500.0,
+          'fineReason': '3+ Months Late Penalty',
+          'deductionAmount': 0.0,
+          'lateFee': 0.0,
+          'totalAmount': 3500.0,
+          'status': 'PENDING',
+          'flat': {
+            'id': 'f1',
+            'flatNumber': '701',
+            'wing': 'A',
+            'owner': {'name': 'Saad', 'phone': '8080742420'},
+          },
+        },
+      ]);
+
+      await tester.pumpWidget(createTestApp(const AdminBillingScreen(), provider));
+      await tester.pumpAndSettle();
+
+      // Verify fine badge plus Edit Fine & Remove Fine actions render
+      expect(find.textContaining('Fine: +₹500 (3+ Months Late Penalty)'), findsOneWidget);
+      expect(find.text('Edit Fine'), findsOneWidget);
+      expect(find.text('Remove Fine'), findsOneWidget);
+
+      // 1. Edit Fine requires note when modifying existing fine
+      await tester.tap(find.text('Edit Fine'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('adjust_fine_amount_field')), findsOneWidget);
+      expect(find.byKey(const Key('adjust_fine_note_field')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('adjust_fine_amount_field')), '250');
+      await tester.tap(find.text('Save Adjustments'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('explain'), findsOneWidget);
+
+      // Enter note and save edited fine
+      await tester.enterText(find.byKey(const Key('adjust_fine_note_field')), 'Reduced fine by 50 percent');
+      await tester.tap(find.text('Save Adjustments'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Fine: +₹250'), findsOneWidget);
+      expect(find.text('₹3250'), findsNWidgets(2));
+
+      // 2. Remove Fine opens confirmation dialog requiring note
+      await tester.tap(find.text('Remove Fine'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_remove_fine_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('min 3 characters'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('remove_fine_note_field')), 'Paid arrears in society office');
+      await tester.tap(find.byKey(const Key('confirm_remove_fine_button')));
+      await tester.pumpAndSettle();
+
+      // Verify fine removed and total updated back to 3000
+      expect(find.textContaining('Fine: +₹'), findsNothing);
+      expect(find.text('₹3000'), findsNWidgets(2));
+
+      // Verify audit logs contain both the edit and removal notes
+      final logs = provider.getLogsForBill('bill-fine-1');
+      expect(logs.length, greaterThanOrEqualTo(2));
+      expect(logs.first['entryType'], equals('FINE_REMOVED'));
+      expect(logs.first['reason'], equals('Paid arrears in society office'));
     });
   });
 }

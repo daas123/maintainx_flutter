@@ -235,12 +235,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _onRefresh,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
-          child: Column(
+      body: Column(
+        children: [
+          if (stateProvider.isAuthenticated &&
+              (stateProvider.isDashboardLoading ||
+                  stateProvider.isAdminBillsLoading ||
+                  stateProvider.isAdminFlatsLoading ||
+                  stateProvider.isPendingRequestsLoading))
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppColors.primary,
+              backgroundColor: AppColors.primaryLight,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _onRefresh,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Ambient greeting & weather
@@ -324,6 +337,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ],
           ),
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

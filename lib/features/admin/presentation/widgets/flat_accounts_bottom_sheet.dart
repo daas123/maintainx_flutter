@@ -26,6 +26,7 @@ class FlatAccountsBottomSheet extends StatefulWidget {
     final tenantNameCtrl = TextEditingController(text: flat['tenantName']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: flat['ownerPhone']?.toString() ?? '');
     String residentType = (flat['residentType']?.toString().toUpperCase() == 'TENANT') ? 'TENANT' : 'OWNER';
+    bool isSaving = false;
 
     showDialog(
       context: context,
@@ -131,7 +132,7 @@ class FlatAccountsBottomSheet extends StatefulWidget {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
@@ -139,34 +140,43 @@ class FlatAccountsBottomSheet extends StatefulWidget {
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () async {
-                final provider = Provider.of<AppStateProvider>(context, listen: false);
-                final messenger = ScaffoldMessenger.of(context);
-                final ownerNameText = nameCtrl.text.trim();
-                final tenantNameText = residentType == 'TENANT' ? tenantNameCtrl.text.trim() : '';
-                final ownerPhoneText = phoneCtrl.text.trim();
-                Navigator.pop(ctx);
-                final ok = await provider.updateAdminFlatOwnerDetails(
-                  flatId: flatId,
-                  ownerName: ownerNameText,
-                  ownerPhone: ownerPhoneText,
-                  residentType: residentType,
-                  tenantName: tenantNameText,
-                );
-                if (context.mounted) {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? 'Flat details updated for Flat $flatNo!'
-                            : 'Failed to update flat details. Please try again.',
-                      ),
-                      backgroundColor: ok ? AppColors.success : AppColors.error,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Save'),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final provider = Provider.of<AppStateProvider>(context, listen: false);
+                      final messenger = ScaffoldMessenger.of(context);
+                      final ownerNameText = nameCtrl.text.trim();
+                      final tenantNameText = residentType == 'TENANT' ? tenantNameCtrl.text.trim() : '';
+                      final ownerPhoneText = phoneCtrl.text.trim();
+                      setDlgState(() => isSaving = true);
+                      final ok = await provider.updateAdminFlatOwnerDetails(
+                        flatId: flatId,
+                        ownerName: ownerNameText,
+                        ownerPhone: ownerPhoneText,
+                        residentType: residentType,
+                        tenantName: tenantNameText,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'Flat details updated for Flat $flatNo!'
+                                  : 'Failed to update flat details. Please try again.',
+                            ),
+                            backgroundColor: ok ? AppColors.success : AppColors.error,
+                          ),
+                        );
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Text('Save'),
             ),
           ],
         ),
@@ -182,6 +192,7 @@ class FlatAccountsBottomSheet extends StatefulWidget {
 class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
   late int _maxAccounts;
   bool _isUpdatingLimit = false;
+  String? _processingRequestId;
 
   @override
   void initState() {
@@ -664,21 +675,34 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                     ),
-                                    onPressed: () async {
-                                      final ok = await provider.rejectJoinRequest(userFlatId);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              ok ? 'Account request for $name rejected.' : 'Failed to reject request.',
-                                            ),
-                                            backgroundColor: ok ? null : AppColors.error,
-                                            duration: const Duration(seconds: 2),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    child: const Text('Reject', style: TextStyle(fontSize: 11)),
+                                    onPressed: _processingRequestId == userFlatId
+                                        ? null
+                                        : () async {
+                                            setState(() => _processingRequestId = userFlatId);
+                                            try {
+                                              final ok = await provider.rejectJoinRequest(userFlatId);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      ok ? 'Account request for $name rejected.' : 'Failed to reject request.',
+                                                    ),
+                                                    backgroundColor: ok ? null : AppColors.error,
+                                                    duration: const Duration(seconds: 2),
+                                                  ),
+                                                );
+                                              }
+                                            } finally {
+                                              if (mounted) setState(() => _processingRequestId = null);
+                                            }
+                                          },
+                                    child: _processingRequestId == userFlatId
+                                        ? const SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                            child: CircularProgressIndicator(color: AppColors.error, strokeWidth: 1.8),
+                                          )
+                                        : const Text('Reject', style: TextStyle(fontSize: 11)),
                                   ),
                                   ElevatedButton(
                                     style: ElevatedButton.styleFrom(
@@ -689,21 +713,34 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
                                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                     ),
-                                    onPressed: () async {
-                                      final ok = await provider.approveJoinRequest(userFlatId);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              ok ? 'Account for $name approved on Flat $flatNo.' : 'Failed to approve request.',
-                                            ),
-                                            backgroundColor: ok ? AppColors.success : AppColors.error,
-                                            duration: const Duration(seconds: 2),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    child: const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                    onPressed: _processingRequestId == userFlatId
+                                        ? null
+                                        : () async {
+                                            setState(() => _processingRequestId = userFlatId);
+                                            try {
+                                              final ok = await provider.approveJoinRequest(userFlatId);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      ok ? 'Account for $name approved on Flat $flatNo.' : 'Failed to approve request.',
+                                                    ),
+                                                    backgroundColor: ok ? AppColors.success : AppColors.error,
+                                                    duration: const Duration(seconds: 2),
+                                                  ),
+                                                );
+                                              }
+                                            } finally {
+                                              if (mounted) setState(() => _processingRequestId = null);
+                                            }
+                                          },
+                                    child: _processingRequestId == userFlatId
+                                        ? const SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 1.8),
+                                          )
+                                        : const Text('Approve', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                   ),
                                 ] else ...[
                                   if (isPrimaryOwner)
@@ -822,41 +859,55 @@ class _FlatAccountsBottomSheetState extends State<FlatAccountsBottomSheet> {
     final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isPrimaryOwner ? 'Unlink Primary Owner?' : 'Unlink Account?'),
-        content: Text(
-          isPrimaryOwner
-              ? '$userName is the Primary Owner of Flat $flatNo. Unlinking will remove their flat access until re-linked. Continue?'
-              : 'Are you sure you want to unlink $userName from Flat $flatNo? They will no longer have access to this flat.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+      builder: (ctx) {
+        bool isUnlinking = false;
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            title: Text(isPrimaryOwner ? 'Unlink Primary Owner?' : 'Unlink Account?'),
+            content: Text(
+              isPrimaryOwner
+                  ? '$userName is the Primary Owner of Flat $flatNo. Unlinking will remove their flat access until re-linked. Continue?'
+                  : 'Are you sure you want to unlink $userName from Flat $flatNo? They will no longer have access to this flat.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: isUnlinking ? null : () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+                onPressed: isUnlinking
+                    ? null
+                    : () async {
+                        setDlgState(() => isUnlinking = true);
+                        final ok = await provider.unlinkAccountFromFlat(flatId: flatId, userFlatId: userFlatId);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? 'Account for $userName unlinked from Flat $flatNo.'
+                                    : 'Failed to unlink account for $userName.',
+                              ),
+                              backgroundColor: ok ? null : AppColors.error,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                child: isUnlinking
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text('Unlink'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final ok = await provider.unlinkAccountFromFlat(flatId: flatId, userFlatId: userFlatId);
-              if (mounted) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? 'Account for $userName unlinked from Flat $flatNo.'
-                          : 'Failed to unlink account for $userName.',
-                    ),
-                    backgroundColor: ok ? null : AppColors.error,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            child: const Text('Unlink'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

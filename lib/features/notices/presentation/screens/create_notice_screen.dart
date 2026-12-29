@@ -16,6 +16,7 @@ class _CreateNoticeScreenState extends State<CreateNoticeScreen> {
   final TextEditingController _messageController = TextEditingController();
   String _selectedCategory = 'Info';
   final _formKey = GlobalKey<FormState>();
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -123,37 +124,60 @@ class _CreateNoticeScreenState extends State<CreateNoticeScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
-                    if (_formKey.currentState!.validate()) {
-                      Provider.of<AppStateProvider>(context, listen: false).addNotice(
-                        _selectedCategory,
-                        _titleController.text.trim(),
-                        _messageController.text.trim(),
-                      );
-                      
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Row(
-                            children: [
-                              const Icon(Icons.check_circle, color: Colors.white),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Notice "${_titleController.text.trim()}" published successfully!',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () async {
+                          if (!_formKey.currentState!.validate()) return;
+                          setState(() => _isSubmitting = true);
+                          final title = _titleController.text.trim();
+                          final message = _messageController.text.trim();
+                          final ok = await Provider.of<AppStateProvider>(context, listen: false).addNotice(
+                            _selectedCategory,
+                            title,
+                            message,
+                          );
+                          if (!mounted) return;
+                          setState(() => _isSubmitting = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Row(
+                                children: [
+                                  Icon(ok ? Icons.check_circle : Icons.error_outline, color: Colors.white),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      ok
+                                          ? 'Notice "$title" published successfully!'
+                                          : 'Failed to publish notice. Please try again.',
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          backgroundColor: AppColors.success,
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      );
-                      context.pop();
-                    }
-                  },
-                  child: const Text('Publish Notice'),
+                              backgroundColor: ok ? AppColors.success : AppColors.error,
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          );
+                          if (ok) {
+                            context.pop();
+                          }
+                        },
+                  child: _isSubmitting
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text('Publishing...', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ],
+                        )
+                      : const Text('Publish Notice'),
                 ),
               )
             ],

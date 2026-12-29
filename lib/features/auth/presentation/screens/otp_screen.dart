@@ -53,6 +53,7 @@ class _OtpScreenState extends State<OtpScreen> {
       return;
     }
 
+    if (_isLoading) return;
     final phone = _cleanPhoneNumber;
     if (phone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -163,6 +164,7 @@ class _OtpScreenState extends State<OtpScreen> {
                   child: TextField(
                     controller: _otpController,
                     focusNode: _focusNode,
+                    readOnly: _isLoading,
                     maxLength: 4,
                     keyboardType: TextInputType.number,
                     onChanged: (val) {
@@ -222,13 +224,15 @@ class _OtpScreenState extends State<OtpScreen> {
                 avatar: const Icon(Icons.bolt_rounded, size: 16, color: AppColors.primary),
                 label: const Text('Tap to autofill demo OTP: 0000', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 backgroundColor: AppColors.primaryLight,
-                onPressed: () {
-                  setState(() {
-                    _otpCode = '0000';
-                    _otpController.text = '0000';
-                  });
-                  _handleVerify();
-                },
+                onPressed: _isLoading
+                    ? null
+                    : () {
+                        setState(() {
+                          _otpCode = '0000';
+                          _otpController.text = '0000';
+                        });
+                        _handleVerify();
+                      },
               ),
             ),
             const SizedBox(height: 20),

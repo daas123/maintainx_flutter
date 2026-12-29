@@ -45,24 +45,31 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _buildEligibleMonths(AppStateProvider state) {
-    final now = DateTime.now();
-    final meta = state.adminBillingMeta;
+  int _countQualifyingDefaulterFlats(
+    List<dynamic> bills,
+    int targetMonth,
+    int targetYear,
+    int thresholdMonths,
+  ) {
+    final int targetIdx = targetYear * 12 + targetMonth;
+    final Map<String, Set<String>> unpaidPeriodsByFlat = {};
+    for (final b in bills) {
+      if (b is! Map) continue;
+      final st = (b['status'] ?? '').toString().toUpperCase();
+      if (st != 'PENDING' && st != 'OVERDUE') continue;
+      final int? m = int.tryParse(b['month']?.toString() ?? '');
+      final int? y = int.tryParse(b['year']?.toString() ?? '');
+      if (m == null || y == null || (y * 12 + m) >= targetIdx) continue;
+      final String fid = (b['flatId'] ?? b['flat']?['id'] ?? '').toString();
+      if (fid.isEmpty) continue;
+      unpaidPeriodsByFlat.putIfAbsent(fid, () => <String>{}).add('$y-$m');
+    }
+    return unpaidPeriodsByFlat.values.where((periods) => periods.length >= thresholdMonths).length;
+  }
 
-    final int regMonth = (meta?['registrationMonth'] as int?) ?? now.month;
-    final int regYear = (meta?['registrationYear'] as int?) ?? now.year;
-    final int curMonth = (meta?['currentMonth'] as int?) ?? now.month;
-    final int curYear = (meta?['currentYear'] as int?) ?? now.year;
-
-    // Bills generate only up to the latest COMPLETED month (e.g. in Dec -> Nov; in Jan -> Dec)
-    final int defaultMaxMonth = curMonth == 1 ? 12 : curMonth - 1;
-    final int defaultMaxYear = curMonth == 1 ? curYear - 1 : curYear;
-    final int maxMonth = (meta?['maxBillableMonth'] as int?) ?? defaultMaxMonth;
-    final int maxYear = (meta?['maxBillableYear'] as int?) ?? defaultMaxYear;
-
+  Set<String> _extractGeneratedMonthKeys(AppStateProvider state) {
     final Set<String> generatedKeys = {};
-    int? latestGeneratedIdx;
-    final dynamic metaGenerated = meta?['generatedMonths'];
+    final dynamic metaGenerated = state.adminBillingMeta?['generatedMonths'];
     if (metaGenerated is List) {
       for (final item in metaGenerated) {
         if (item is Map) {
@@ -70,10 +77,6 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
           final y = int.tryParse(item['year']?.toString() ?? '');
           if (m != null && y != null) {
             generatedKeys.add('$y-$m');
-            final gIdx = y * 12 + m;
-            if (latestGeneratedIdx == null || gIdx > latestGeneratedIdx) {
-              latestGeneratedIdx = gIdx;
-            }
           }
         }
       }
@@ -83,44 +86,9 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       final y = int.tryParse(b['year']?.toString() ?? '');
       if (m != null && y != null) {
         generatedKeys.add('$y-$m');
-        final gIdx = y * 12 + m;
-        if (latestGeneratedIdx == null || gIdx > latestGeneratedIdx) {
-          latestGeneratedIdx = gIdx;
-        }
       }
     }
-
-    final int minIdx = regYear * 12 + regMonth;
-    final int maxIdx = maxYear * 12 + maxMonth;
-    if (maxIdx < minIdx) return [];
-
-    int expectedNextIdx;
-    final int? metaNextM = meta?['nextBillableMonth'] as int?;
-    final int? metaNextY = meta?['nextBillableYear'] as int?;
-    if (metaNextM != null && metaNextY != null) {
-      expectedNextIdx = metaNextY * 12 + metaNextM;
-    } else if (latestGeneratedIdx != null) {
-      expectedNextIdx = latestGeneratedIdx >= minIdx ? latestGeneratedIdx + 1 : minIdx;
-    } else {
-      expectedNextIdx = minIdx;
-    }
-
-    final List<Map<String, dynamic>> result = [];
-    for (int idx = maxIdx; idx >= minIdx; idx--) {
-      final int y = (idx - 1) ~/ 12;
-      final int m = ((idx - 1) % 12) + 1;
-      final bool isGenerated = generatedKeys.contains('$y-$m');
-      final bool isNextInOrder = !isGenerated && idx == expectedNextIdx;
-      result.add({
-        'month': m,
-        'year': y,
-        'label': '${_fullMonthNames[m - 1]} $y',
-        'shortLabel': '${_shortMonthNames[m - 1]} $y',
-        'isGenerated': isGenerated,
-        'isNextInOrder': isNextInOrder,
-      });
-    }
-    return result;
+    return generatedKeys;
   }
 
   void _showGenerateBillsDialog() {
@@ -138,21 +106,40 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     final String maxLabel = '${_fullMonthNames[maxMonth - 1]} $maxYear';
     final String nextCalLabel = '${_fullMonthNames[nextCalMonth - 1]} $nextCalYear';
 
-    final eligibleMonths = _buildEligibleMonths(state);
-    final ungenerated = eligibleMonths.where((m) => m['isNextInOrder'] == true).toList();
+    final Set<String> generatedKeys = _extractGeneratedMonthKeys(state);
 
-    int? selectedMonth = ungenerated.isNotEmpty ? ungenerated.first['month'] as int : null;
-    int? selectedYear = ungenerated.isNotEmpty ? ungenerated.first['year'] as int : null;
+    // Allow Building Admin to select any completed past month/year (including old bills up to 10 years back)
+    int minSelectableYear = maxYear - 10;
+    if (minSelectableYear < 2000) minSelectableYear = 2000;
+    final List<int> selectableYears = [
+      for (int y = maxYear; y >= minSelectableYear; y--) y,
+    ];
+
+    int selectedYear = maxYear;
+    int selectedMonth = maxMonth;
+    final int maxIdx = maxYear * 12 + maxMonth;
+    for (int offset = 0; offset < 24; offset++) {
+      final int idx = maxIdx - offset;
+      if (idx <= 0) break;
+      final int y = (idx - 1) ~/ 12;
+      final int m = ((idx - 1) % 12) + 1;
+      if (!generatedKeys.contains('$y-$m') && y >= minSelectableYear) {
+        selectedYear = y;
+        selectedMonth = m;
+        break;
+      }
+    }
 
     final defaultAmt = state.adminBillingMeta?['defaultMaintenanceAmount'];
     final initialFeeText = defaultAmt != null
         ? (double.tryParse(defaultAmt.toString())?.toStringAsFixed(0) ?? '3000')
         : '3000';
     final TextEditingController amountController = TextEditingController(text: initialFeeText);
+    final TextEditingController penaltyAmountController = TextEditingController(text: '500');
+    final TextEditingController penaltyNoteController = TextEditingController();
 
-    final String regLabel = eligibleMonths.isNotEmpty
-        ? eligibleMonths.last['label'] as String
-        : '${_fullMonthNames[DateTime.now().month - 1]} ${DateTime.now().year}';
+    String penaltyMode = 'NONE'; // 'NONE', 'CUSTOM', 'STRICT_3_MONTHS'
+    int minUnpaidMonths = 2;
 
     final messenger = ScaffoldMessenger.of(this.context);
     String? inlineError;
@@ -161,10 +148,26 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       context: context,
       builder: (dialogCtx) {
         return AutoDisposeScope(
-          resources: [amountController],
+          resources: [amountController, penaltyAmountController, penaltyNoteController],
           child: StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             final double previewAmt = double.tryParse(amountController.text.trim()) ?? 0;
+            final int effectiveThreshold = penaltyMode == 'STRICT_3_MONTHS' ? 3 : minUnpaidMonths;
+            final int qualifyingFlats = penaltyMode == 'NONE'
+                ? 0
+                : _countQualifyingDefaulterFlats(
+                    state.adminBills,
+                    selectedMonth,
+                    selectedYear,
+                    effectiveThreshold,
+                  );
+            final int maxMonthForSelectedYear = selectedYear == maxYear ? maxMonth : 12;
+            if (selectedMonth > maxMonthForSelectedYear) {
+              selectedMonth = maxMonthForSelectedYear;
+            }
+            final List<int> validMonths = List<int>.generate(maxMonthForSelectedYear, (i) => i + 1);
+            final bool isSelectedGenerated = generatedKeys.contains('$selectedYear-$selectedMonth');
+            final String selectedLabel = '${_fullMonthNames[selectedMonth - 1]} $selectedYear';
 
             return AlertDialog(
               backgroundColor: Colors.white,
@@ -197,9 +200,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
                         ),
                         child: Text(
-                          eligibleMonths.isEmpty
-                              ? 'Billing starts after your registration month ends. $curLabel bills unlock in $nextCalLabel.'
-                              : 'Bills generate in order from $regLabel up to $maxLabel. $curLabel bills unlock in $nextCalLabel.',
+                          'Select any completed month & year up to $maxLabel (including old bills). $curLabel bills unlock in $nextCalLabel.',
                           style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 13,
@@ -213,129 +214,128 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         '1. Select Month',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimary),
                       ),
-                      const SizedBox(height: 8),
-                      ...eligibleMonths.map((item) {
-                        final int m = item['month'] as int;
-                        final int y = item['year'] as int;
-                        final String label = item['label'] as String;
-                        final bool isGenerated = item['isGenerated'] == true;
-                        final bool isNextInOrder = item['isNextInOrder'] == true;
-                        final bool isOrderLocked = !isGenerated && !isNextInOrder;
-                        final bool isSelected = isNextInOrder && selectedMonth == m && selectedYear == y;
-
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: !isNextInOrder
-                                ? null
-                                : () {
-                                    setDialogState(() {
-                                      selectedMonth = m;
-                                      selectedYear = y;
-                                    });
-                                  },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                color: (isGenerated || isOrderLocked)
-                                    ? AppColors.background
-                                    : (isSelected ? AppColors.primaryLight.withValues(alpha: 0.55) : Colors.white),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: (isGenerated || isOrderLocked)
-                                      ? AppColors.border
-                                      : (isSelected ? AppColors.primary : AppColors.border),
-                                  width: isSelected ? 1.8 : 1,
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: KeyedSubtree(
+                              key: const Key('bill_month_dropdown'),
+                              child: DropdownButtonFormField<int>(
+                                key: ValueKey('bill_month_${selectedYear}_$selectedMonth'),
+                                initialValue: selectedMonth,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'Month',
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    isGenerated
-                                        ? Icons.check_circle
-                                        : isOrderLocked
-                                            ? Icons.lock_clock
-                                            : (isSelected ? Icons.radio_button_checked : Icons.radio_button_off),
-                                    color: isGenerated
-                                        ? AppColors.success
-                                        : isOrderLocked
-                                            ? AppColors.textTertiary
-                                            : (isSelected ? AppColors.primary : AppColors.textTertiary),
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
+                                items: validMonths.map((m) {
+                                  final generated = generatedKeys.contains('$selectedYear-$m');
+                                  return DropdownMenuItem<int>(
+                                    value: m,
                                     child: Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                        color: (isGenerated || isOrderLocked) ? AppColors.textSecondary : AppColors.textPrimary,
-                                      ),
+                                      generated ? '${_fullMonthNames[m - 1]} (Done)' : _fullMonthNames[m - 1],
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isGenerated
-                                          ? AppColors.successLight
-                                          : isOrderLocked
-                                              ? AppColors.background
-                                              : AppColors.primaryLight,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      isGenerated
-                                          ? 'Already Generated'
-                                          : isOrderLocked
-                                              ? 'Waiting Order'
-                                              : 'Ready',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: isGenerated
-                                            ? AppColors.success
-                                            : isOrderLocked
-                                                ? AppColors.textTertiary
-                                                : AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                  );
+                                }).toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDialogState(() {
+                                      selectedMonth = val;
+                                      inlineError = null;
+                                    });
+                                  }
+                                },
                               ),
                             ),
                           ),
-                        );
-                      }),
-                      if (ungenerated.isEmpty) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.successLight,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.verified_rounded, color: AppColors.success, size: 22),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  eligibleMonths.isEmpty
-                                      ? '$curLabel is in progress. Bills generate after month end in $nextCalLabel.'
-                                      : 'All completed months up to $maxLabel are already generated. $curLabel opens in $nextCalLabel.',
-                                  style: const TextStyle(
-                                    color: AppColors.success,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<int>(
+                              key: const Key('bill_year_dropdown'),
+                              initialValue: selectedYear,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: 'Year',
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                               ),
-                            ],
+                              items: selectableYears.map((y) {
+                                return DropdownMenuItem<int>(
+                                  value: y,
+                                  child: Text(y.toString()),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setDialogState(() {
+                                    selectedYear = val;
+                                    final int cap = selectedYear == maxYear ? maxMonth : 12;
+                                    if (selectedMonth > cap) {
+                                      selectedMonth = cap;
+                                    }
+                                    inlineError = null;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isSelectedGenerated ? AppColors.successLight : AppColors.primaryLight.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelectedGenerated
+                                ? AppColors.success.withValues(alpha: 0.35)
+                                : AppColors.primary.withValues(alpha: 0.25),
                           ),
                         ),
-                      ],
+                        child: Row(
+                          children: [
+                            Icon(
+                              isSelectedGenerated ? Icons.check_circle : Icons.event_available_rounded,
+                              color: isSelectedGenerated ? AppColors.success : AppColors.primary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isSelectedGenerated
+                                    ? '$selectedLabel bills are already generated.'
+                                    : '$selectedLabel is available to generate.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isSelectedGenerated ? AppColors.success : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isSelectedGenerated ? Colors.white : AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                isSelectedGenerated ? 'Already Generated' : 'Ready',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: isSelectedGenerated ? AppColors.success : AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       const Text(
                         '2. Monthly Fee per Flat (₹)',
@@ -344,7 +344,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: amountController,
-                        enabled: ungenerated.isNotEmpty,
+                        enabled: !isSelectedGenerated,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                         decoration: InputDecoration(
@@ -387,6 +387,130 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        '3. Defaulter Penalty Rule (Optional)',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Apply society late penalty to flats with prior unpaid bills, or keep zero penalty.',
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('penalty_mode_none'),
+                            label: const Text('No Penalty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            selected: penaltyMode == 'NONE',
+                            onSelected: isSelectedGenerated
+                                ? null
+                                : (_) => setDialogState(() {
+                                      penaltyMode = 'NONE';
+                                      inlineError = null;
+                                    }),
+                          ),
+                          ChoiceChip(
+                            key: const Key('penalty_mode_custom'),
+                            label: const Text('Custom (1–3 Mo)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            selected: penaltyMode == 'CUSTOM',
+                            onSelected: isSelectedGenerated
+                                ? null
+                                : (_) => setDialogState(() {
+                                      penaltyMode = 'CUSTOM';
+                                      inlineError = null;
+                                    }),
+                          ),
+                          ChoiceChip(
+                            key: const Key('penalty_mode_strict_3'),
+                            label: const Text('Strict 3+ Months', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            selected: penaltyMode == 'STRICT_3_MONTHS',
+                            onSelected: isSelectedGenerated
+                                ? null
+                                : (_) => setDialogState(() {
+                                      penaltyMode = 'STRICT_3_MONTHS';
+                                      inlineError = null;
+                                    }),
+                          ),
+                        ],
+                      ),
+                      if (penaltyMode == 'CUSTOM') ...[
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Minimum Unpaid Prior Months:',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          children: [1, 2, 3].map((monthsCount) {
+                            return ChoiceChip(
+                              key: Key('penalty_min_months_$monthsCount'),
+                              label: Text(
+                                '$monthsCount+ Month${monthsCount > 1 ? 's' : ''}',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                              ),
+                              selected: minUnpaidMonths == monthsCount,
+                              onSelected: isSelectedGenerated
+                                  ? null
+                                  : (_) => setDialogState(() => minUnpaidMonths = monthsCount),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      if (penaltyMode != 'NONE') ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppColors.warningLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '$qualifyingFlats flat(s) match $effectiveThreshold+ unpaid prior month(s) before $selectedLabel.',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('defaulter_penalty_amount_field'),
+                          controller: penaltyAmountController,
+                          enabled: !isSelectedGenerated,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: InputDecoration(
+                            labelText: 'Defaulter Penalty Amount (₹)',
+                            hintText: 'e.g. 500',
+                            prefixText: '₹ ',
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('defaulter_penalty_note_field'),
+                          controller: penaltyNoteController,
+                          enabled: !isSelectedGenerated,
+                          decoration: InputDecoration(
+                            labelText: 'Penalty Reason / Note (Shown on Bill)',
+                            hintText: 'e.g. Late Payment Penalty - Overdue 3+ Months',
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ],
                       if (inlineError != null) ...[
                         const SizedBox(height: 10),
                         Text(
@@ -408,7 +532,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                   ),
                 ),
                 ElevatedButton(
-                  onPressed: (selectedMonth == null || selectedYear == null)
+                  onPressed: isSelectedGenerated
                       ? null
                       : () async {
                           final double? amt = double.tryParse(amountController.text.trim());
@@ -416,8 +540,19 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                             setDialogState(() => inlineError = 'Please enter a valid monthly fee amount.');
                             return;
                           }
-                          final int m = selectedMonth!;
-                          final int y = selectedYear!;
+                          double penaltyAmt = 0;
+                          if (penaltyMode != 'NONE') {
+                            penaltyAmt = double.tryParse(penaltyAmountController.text.trim()) ?? 0;
+                            if (penaltyAmt <= 0) {
+                              setDialogState(() => inlineError = 'Please enter a valid defaulter penalty amount.');
+                              return;
+                            }
+                          }
+                          final int m = selectedMonth;
+                          final int y = selectedYear;
+                          final String selectedPenaltyMode = penaltyMode;
+                          final int selectedThreshold = selectedPenaltyMode == 'STRICT_3_MONTHS' ? 3 : minUnpaidMonths;
+                          final String penaltyNote = penaltyNoteController.text.trim();
                           Navigator.pop(dialogCtx);
 
                           BuildContext? loaderCtx;
@@ -446,7 +581,15 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
 
                           bool success = false;
                           try {
-                            success = await state.generateMonthlyMaintenanceBills(m, y, amt);
+                            success = await state.generateMonthlyMaintenanceBills(
+                              m,
+                              y,
+                              amt,
+                              penaltyMode: selectedPenaltyMode,
+                              minUnpaidMonths: selectedThreshold,
+                              defaulterPenaltyAmount: penaltyAmt,
+                              defaulterPenaltyNote: penaltyNote,
+                            );
                           } catch (e) {
                             debugPrint('[GENERATE BILLS ERROR] $e');
                           } finally {
@@ -519,11 +662,13 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
     final baseCtrl = TextEditingController(text: initBase.toStringAsFixed(0));
     final fineCtrl = TextEditingController(text: initFine > 0 ? initFine.toStringAsFixed(0) : '');
     final fineReasonCtrl = TextEditingController(text: initFineReason);
+    final fineNoteCtrl = TextEditingController();
     final deductionCtrl = TextEditingController(text: initDeduction > 0 ? initDeduction.toStringAsFixed(0) : '');
     final deductionReasonCtrl = TextEditingController(text: initDeductionReason);
     final lateFeeCtrl = TextEditingController(text: initLateFee > 0 ? initLateFee.toStringAsFixed(0) : '');
 
     String? adjustError;
+    bool isSubmitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -538,6 +683,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
             baseCtrl,
             fineCtrl,
             fineReasonCtrl,
+            fineNoteCtrl,
             deductionCtrl,
             deductionReasonCtrl,
             lateFeeCtrl,
@@ -707,17 +853,35 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     const SizedBox(height: 14),
 
                     // Fine / Penalty Section (Placed at the end as required)
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
-                        SizedBox(width: 6),
-                        Expanded(
+                        const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
+                        const SizedBox(width: 6),
+                        const Expanded(
                           child: Text(
-                            'Fine / Penalty (Impose Extra - Added At End)',
+                            'Fine / Penalty (Edit or Remove)',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.error),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (initFine > 0)
+                          TextButton.icon(
+                            key: const Key('adjust_remove_fine_button'),
+                            onPressed: isSubmitting
+                                ? null
+                                : () {
+                                    Navigator.pop(sheetCtx);
+                                    _showRemoveFineDialog(bill);
+                                  },
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.error,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Icons.delete_outline, size: 14),
+                            label: const Text('Remove Fine', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -726,6 +890,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         SizedBox(
                           width: 110,
                           child: TextField(
+                            key: const Key('adjust_fine_amount_field'),
                             controller: fineCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(
@@ -740,9 +905,10 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
+                            key: const Key('adjust_fine_reason_field'),
                             controller: fineReasonCtrl,
                             decoration: InputDecoration(
-                              hintText: 'Reason (e.g. Garbage, Late, Damage)',
+                              hintText: 'Fine label / reason on bill',
                               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
@@ -750,6 +916,21 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                         ),
                       ],
                     ),
+                    if (initFine > 0 || (double.tryParse(fineCtrl.text.trim()) ?? 0) > 0) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('adjust_fine_note_field'),
+                        controller: fineNoteCtrl,
+                        decoration: InputDecoration(
+                          labelText: initFine > 0
+                              ? 'Admin Note (Required when editing/removing fine)'
+                              : 'Admin Note (Optional)',
+                          hintText: 'e.g. Waived after arrears paid / revised amount',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ],
                     if (adjustError != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -763,45 +944,72 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () async {
-                          final double? baseAmt = double.tryParse(baseCtrl.text.trim());
-                          if (baseAmt == null || baseAmt < 0) {
-                            setSheetState(() => adjustError = 'Please enter a valid non-negative base amount.');
-                            return;
-                          }
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final double? baseAmt = double.tryParse(baseCtrl.text.trim());
+                                if (baseAmt == null || baseAmt < 0) {
+                                  setSheetState(() => adjustError = 'Please enter a valid non-negative base amount.');
+                                  return;
+                                }
 
-                          final double fineAmt = double.tryParse(fineCtrl.text.trim()) ?? 0.0;
-                          final String fineReason = fineReasonCtrl.text.trim();
-                          final double deductionAmt = double.tryParse(deductionCtrl.text.trim()) ?? 0.0;
-                          final String deductionReason = deductionReasonCtrl.text.trim();
-                          final double lateFeeAmt = double.tryParse(lateFeeCtrl.text.trim()) ?? 0.0;
+                                final double fineAmt = double.tryParse(fineCtrl.text.trim()) ?? 0.0;
+                                final String fineReason = fineReasonCtrl.text.trim();
+                                final String fineNote = fineNoteCtrl.text.trim();
+                                final double deductionAmt = double.tryParse(deductionCtrl.text.trim()) ?? 0.0;
+                                final String deductionReason = deductionReasonCtrl.text.trim();
+                                final double lateFeeAmt = double.tryParse(lateFeeCtrl.text.trim()) ?? 0.0;
 
-                          Navigator.pop(sheetCtx);
+                                final bool isEditingOrRemovingExistingFine =
+                                    initFine > 0 && (fineAmt != initFine || fineReason != initFineReason);
+                                if (isEditingOrRemovingExistingFine && fineNote.length < 3) {
+                                  setSheetState(() => adjustError = 'Please enter a note (min 3 characters) explaining why the fine was edited or removed.');
+                                  return;
+                                }
 
-                          final success = await state.adjustBill(
-                            bill['id'].toString(),
-                            baseAmount: baseAmt,
-                            fineAmount: fineAmt,
-                            fineReason: fineReason,
-                            deductionAmount: deductionAmt,
-                            deductionReason: deductionReason,
-                            lateFee: lateFeeAmt,
-                          );
+                                setSheetState(() {
+                                  isSubmitting = true;
+                                  adjustError = null;
+                                });
 
-                          if (mounted) {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(success ? 'Bill for Flat $flatNo adjusted successfully!' : 'Failed to adjust bill.'),
-                                backgroundColor: success ? AppColors.success : AppColors.error,
-                              ),
-                            );
-                          }
-                        },
+                                final success = await state.adjustBill(
+                                  bill['id'].toString(),
+                                  baseAmount: baseAmt,
+                                  fineAmount: fineAmt,
+                                  fineReason: fineReason,
+                                  removeFine: initFine > 0 && fineAmt == 0,
+                                  fineNote: fineNote,
+                                  deductionAmount: deductionAmt,
+                                  deductionReason: deductionReason,
+                                  lateFee: lateFeeAmt,
+                                );
+
+                                if (sheetCtx.mounted) {
+                                  Navigator.pop(sheetCtx);
+                                }
+                                if (mounted) {
+                                  final msg = state.lastBillActionMessage.isNotEmpty
+                                      ? state.lastBillActionMessage
+                                      : (success ? 'Bill for Flat $flatNo adjusted successfully!' : 'Failed to adjust bill.');
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(msg),
+                                      backgroundColor: success ? AppColors.success : AppColors.error,
+                                    ),
+                                  );
+                                }
+                              },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: const Text('Save Adjustments', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        child: isSubmitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Text('Save Adjustments', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                       ),
                     ),
                   ],
@@ -812,6 +1020,190 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
         ),
         );
       },
+    );
+  }
+
+  void _showRemoveFineDialog(dynamic bill) {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    final flatNo = bill['flat']?['flatNumber'] ?? 'N/A';
+    final double currentFine = double.tryParse(bill['fineAmount']?.toString() ?? '0') ?? 0.0;
+    final String fineReason = bill['fineReason']?.toString() ?? '';
+    final TextEditingController noteCtrl = TextEditingController();
+    final messenger = ScaffoldMessenger.of(this.context);
+    String? noteError;
+    bool isRemoving = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AutoDisposeScope(
+          resources: [noteCtrl],
+          child: StatefulBuilder(
+            builder: (dialogCtx, setDlgState) => AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: Text(
+                'Remove Fine • Flat $flatNo',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.errorLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Current Fine: ₹${currentFine.toStringAsFixed(0)}${fineReason.isNotEmpty ? " ($fineReason)" : ""}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.error),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Mandatory Removal Note *',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    key: const Key('remove_fine_note_field'),
+                    controller: noteCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Owner paid dues in office, penalty waived',
+                      contentPadding: const EdgeInsets.all(12),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  if (noteError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      noteError!,
+                      style: const TextStyle(color: AppColors.error, fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isRemoving ? null : () => Navigator.pop(dialogCtx),
+                  child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+                ),
+                ElevatedButton(
+                  key: const Key('confirm_remove_fine_button'),
+                  onPressed: isRemoving
+                      ? null
+                      : () async {
+                          final note = noteCtrl.text.trim();
+                          if (note.length < 3) {
+                            setDlgState(() => noteError = 'Please enter a note (min 3 characters) to remove the fine.');
+                            return;
+                          }
+                          setDlgState(() {
+                            isRemoving = true;
+                            noteError = null;
+                          });
+                          final ok = await state.adjustBill(
+                            bill['id'].toString(),
+                            removeFine: true,
+                            fineNote: note,
+                          );
+                          if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Fine removed for Flat $flatNo with audit note!'
+                                      : (state.lastBillActionMessage.isNotEmpty
+                                          ? state.lastBillActionMessage
+                                          : 'Failed to remove fine.'),
+                                ),
+                                backgroundColor: ok ? AppColors.success : AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+                  child: isRemoving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text('Remove Fine'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAuditTransitionBadge(Map<String, dynamic> log) {
+    final String entryType = (log['entryType'] ?? '').toString().toUpperCase();
+    if (entryType == 'FINE_REMOVED' || entryType == 'FINE_EDITED' || entryType == 'FINE_IMPOSED' || entryType == 'PENALTY_APPLIED') {
+      final num prevFine = num.tryParse(log['previousFine']?.toString() ?? '0') ?? 0;
+      final num newFine = num.tryParse(log['newFine']?.toString() ?? '0') ?? 0;
+      final Color badgeColor = entryType == 'FINE_REMOVED'
+          ? AppColors.success
+          : (entryType == 'FINE_EDITED' ? AppColors.warning : AppColors.error);
+      final Color badgeBg = entryType == 'FINE_REMOVED'
+          ? AppColors.successLight
+          : (entryType == 'FINE_EDITED' ? AppColors.warningLight : AppColors.errorLight);
+      final String label = entryType == 'FINE_REMOVED'
+          ? 'FINE REMOVED (₹${prevFine.toStringAsFixed(0)} → ₹0)'
+          : entryType == 'FINE_EDITED'
+              ? 'FINE EDITED (₹${prevFine.toStringAsFixed(0)} → ₹${newFine.toStringAsFixed(0)})'
+              : 'PENALTY (₹${newFine.toStringAsFixed(0)})';
+
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(4)),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: badgeColor),
+        ),
+      );
+    }
+
+    final prev = log['previousStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
+    final next = log['newStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
+    final isPaid = next == 'PAID';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: prev == 'PAID' ? AppColors.successLight : AppColors.warningLight,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            prev,
+            style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: prev == 'PAID' ? AppColors.success : AppColors.warning),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(Icons.arrow_forward_rounded, size: 10, color: AppColors.textTertiary),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: isPaid ? AppColors.successLight : AppColors.warningLight,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            next,
+            style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: isPaid ? AppColors.success : AppColors.warning),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1223,9 +1615,6 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                           separatorBuilder: (_, __) => const SizedBox(height: 12),
                           itemBuilder: (ctx, index) {
                             final log = logs[index];
-                            final prev = log['previousStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
-                            final next = log['newStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
-                            final isPaid = next == 'PAID';
                             final changedBy = log['changedBy'] ?? 'Admin';
                             final fromAcc = log['fromAccount'] ?? '$changedBy (Admin)';
                             final reason = log['reason'] ?? 'No reason provided';
@@ -1251,44 +1640,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: prev == 'PAID' ? AppColors.successLight : AppColors.warningLight,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              prev,
-                                              style: TextStyle(
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.bold,
-                                                color: prev == 'PAID' ? AppColors.success : AppColors.warning,
-                                              ),
-                                            ),
-                                          ),
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(horizontal: 5),
-                                            child: Icon(Icons.arrow_forward_rounded, size: 12, color: AppColors.textTertiary),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: isPaid ? AppColors.successLight : AppColors.warningLight,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              next,
-                                              style: TextStyle(
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.bold,
-                                                color: isPaid ? AppColors.success : AppColors.warning,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                      _buildAuditTransitionBadge(log),
                                       Text(
                                         dateStr,
                                         style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
@@ -1441,9 +1793,6 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                             final log = allLogs[index];
                             final flatNo = log['flatNumber'] ?? 'N/A';
                             final wing = log['wing'] ?? 'General';
-                            final prev = log['previousStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
-                            final next = log['newStatus']?.toString().toUpperCase() ?? 'UNKNOWN';
-                            final isPaid = next == 'PAID';
                             final changedBy = log['changedBy'] ?? 'Admin';
                             final fromAcc = log['fromAccount'] ?? '$changedBy (Admin)';
                             final reason = log['reason'] ?? 'No reason provided';
@@ -1470,36 +1819,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 6),
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: prev == 'PAID' ? AppColors.successLight : AppColors.warningLight,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              prev,
-                                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: prev == 'PAID' ? AppColors.success : AppColors.warning),
-                                            ),
-                                          ),
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(horizontal: 4),
-                                            child: Icon(Icons.arrow_forward_rounded, size: 10, color: AppColors.textTertiary),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: isPaid ? AppColors.successLight : AppColors.warningLight,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              next,
-                                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: isPaid ? AppColors.success : AppColors.warning),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                      _buildAuditTransitionBadge(log),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
@@ -1905,12 +2225,21 @@ Society Management Committee''';
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => await stateProvider.fetchAdminBills(),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-          child: Column(
+      body: Column(
+        children: [
+          if (stateProvider.isAuthenticated && stateProvider.isAdminBillsLoading)
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppColors.primary,
+              backgroundColor: AppColors.primaryLight,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async => await stateProvider.fetchAdminBills(),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Section 1: Clear 2-Card Summary for Elderly Admins
@@ -2305,7 +2634,7 @@ Society Management Committee''';
                               spacing: 6,
                               runSpacing: 4,
                               children: [
-                                if (fineAmount > 0)
+                                if (fineAmount > 0) ...[
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
@@ -2317,6 +2646,41 @@ Society Management Committee''';
                                       style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.error),
                                     ),
                                   ),
+                                  if (!isPaid) ...[
+                                    InkWell(
+                                      onTap: () => _showAdjustBillBottomSheet(bill),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
+                                        ),
+                                        child: const Text(
+                                          'Edit Fine',
+                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () => _showRemoveFineDialog(bill),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: AppColors.error.withValues(alpha: 0.45)),
+                                        ),
+                                        child: const Text(
+                                          'Remove Fine',
+                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.error),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                                 if (deductionAmount > 0)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -2520,6 +2884,9 @@ Society Management Committee''';
             ],
           ),
         ),
+      ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showGenerateBillsDialog,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:maintain_x/core/providers/app_state_provider.dart';
 import 'package:maintain_x/core/theme/app_colors.dart';
 import 'package:maintain_x/models/user_flat.dart';
+import 'package:maintain_x/shared/widgets/loading_overlay.dart';
 
 /// Shared AppBar title for Admin Portal tabs so the active Building Name
 /// is always visible in top navigation, with building switching optionally enabled.
@@ -145,7 +146,11 @@ void showAdminBuildingSwitcherSheet(BuildContext context, AppStateProvider provi
                     isAdminTile: true,
                     onTap: () async {
                       Navigator.pop(sheetCtx);
-                      await provider.switchToAdminBuilding(flat);
+                      await runWithLoadingOverlay(
+                        context,
+                        () => provider.switchToAdminBuilding(flat),
+                        message: 'Switching building...',
+                      );
                       if (context.mounted) {
                         GoRouter.maybeOf(context)?.go('/admin/dashboard');
                       }
@@ -175,7 +180,11 @@ void showAdminBuildingSwitcherSheet(BuildContext context, AppStateProvider provi
                     onTap: () async {
                       Navigator.pop(sheetCtx);
                       if (idx >= 0) {
-                        await provider.switchActiveFlat(idx);
+                        await runWithLoadingOverlay(
+                          context,
+                          () => provider.switchActiveFlat(idx),
+                          message: 'Switching building...',
+                        );
                       }
                       provider.setAdminMode(false);
                       if (context.mounted) {

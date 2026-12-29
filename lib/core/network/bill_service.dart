@@ -23,6 +23,10 @@ class BillService {
     required double overrideAmount,
     int dueDayOfMonth = 25,
     double lateFeeAmount = 0,
+    String penaltyMode = 'NONE',
+    int minUnpaidMonths = 3,
+    double defaulterPenaltyAmount = 0,
+    String? defaulterPenaltyNote,
   }) async {
     return await _api.post('/admin/bills/generate', data: {
       'month': month,
@@ -30,6 +34,11 @@ class BillService {
       'overrideAmount': overrideAmount,
       'dueDayOfMonth': dueDayOfMonth,
       'lateFeeAmount': lateFeeAmount,
+      'penaltyMode': penaltyMode,
+      'minUnpaidMonths': minUnpaidMonths,
+      'defaulterPenaltyAmount': defaulterPenaltyAmount,
+      if (defaulterPenaltyNote != null && defaulterPenaltyNote.trim().isNotEmpty)
+        'defaulterPenaltyNote': defaulterPenaltyNote.trim(),
     });
   }
 
