@@ -65,14 +65,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final double totalCollected = summary != null ? (summary['collectedAmount']?.toDouble() ?? 0.0) : 0.0;
     final double collectionProgress = totalBilled > 0 ? (totalCollected / totalBilled) : 0.0;
 
-    final int defaultersCount = stateProvider.adminBills
-        .where((b) {
-          final st = (b['status'] ?? '').toString().toUpperCase();
-          return st == 'PENDING' || st == 'OVERDUE';
-        })
-        .map((b) => b['flatId'])
-        .toSet()
-        .length;
+    final int defaultersCount = (summary != null && summary['defaultersCount'] != null)
+        ? (int.tryParse(summary['defaultersCount'].toString()) ?? 0)
+        : stateProvider.adminBills
+            .where((b) {
+              final st = (b['status'] ?? '').toString().toUpperCase();
+              return st == 'PENDING' || st == 'OVERDUE';
+            })
+            .map((b) => b['flatId'])
+            .toSet()
+            .length;
 
     final double pendingAmount = totalBilled > 0
         ? ((totalBilled - totalCollected) > 0 ? (totalBilled - totalCollected) : 0.0)

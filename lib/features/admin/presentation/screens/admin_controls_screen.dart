@@ -20,6 +20,9 @@ class AdminControlsScreen extends StatefulWidget {
 
 class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final TextEditingController _accountsSearchController = TextEditingController();
+  String _accountsSearchQuery = '';
+  String _accountsLinkFilter = 'ALL'; // 'ALL', 'LINKED', 'UNLINKED'
   String _committeeSearchQuery = '';
   String? _togglingAdminFlatId;
 
@@ -54,6 +57,7 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
 
   @override
   void dispose() {
+    _accountsSearchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -424,6 +428,10 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
     }
   }
 
+  int _flatAccountsCount(dynamic f) {
+    return f['accountsCount'] as int? ?? (f['accounts'] is List ? (f['accounts'] as List).length : 0);
+  }
+
   // ─── Tab 2: Flats & Multi-Account Management ──────────────────────────────
   Widget _buildFlatAccountsTab(BuildContext context, AppStateProvider provider) {
     final flats = provider.adminFlats;
@@ -432,11 +440,49 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
-    final totalAccounts = flats.fold<int>(0, (sum, f) => sum + (f['accountsCount'] as int? ?? (f['accounts'] is List ? (f['accounts'] as List).length : 0)));
-    final multiAccountFlats = flats.where((f) {
-      final int count = f['accountsCount'] as int? ?? (f['accounts'] is List ? (f['accounts'] as List).length : 0);
-      return count > 1;
-    }).length;
+    final totalAccounts = flats.fold<int>(0, (sum, f) => sum + _flatAccountsCount(f));
+    final multiAccountFlats = flats.where((f) => _flatAccountsCount(f) > 1).length;
+    final linkedFlatsCount = flats.where((f) => _flatAccountsCount(f) > 0).length;
+    final unlinkedFlatsCount = flats.where((f) => _flatAccountsCount(f) == 0).length;
+
+    final String q = _accountsSearchQuery.trim().toLowerCase();
+    final filteredFlats = flats.where((f) {
+      final int accCount = _flatAccountsCount(f);
+      if (_accountsLinkFilter == 'LINKED' && accCount <= 0) return false;
+      if (_accountsLinkFilter == 'UNLINKED' && accCount > 0) return false;
+      if (q.isEmpty) return true;
+
+      final String flatNo = (f['flatNumber'] ?? '').toString().toLowerCase();
+      final String wing = (f['wing'] ?? '').toString().toLowerCase();
+      final String ownerName = (f['ownerName'] ?? f['owner']?['name'] ?? '').toString().toLowerCase();
+      final String tenantName = (f['tenantName'] ?? '').toString().toLowerCase();
+      final String ownerPhone = (f['ownerPhone'] ?? f['owner']?['phone'] ?? '').toString().toLowerCase();
+      final String resType = (f['residentType'] ?? '').toString().toLowerCase();
+
+      bool matchesLinkedMember = false;
+      if (f['accounts'] is List) {
+        for (final acc in (f['accounts'] as List)) {
+          if (acc is! Map) continue;
+          final accName = (acc['name'] ?? acc['user']?['name'] ?? '').toString().toLowerCase();
+          final accPhone = (acc['phone'] ?? acc['user']?['phone'] ?? '').toString().toLowerCase();
+          if (accName.contains(q) || accPhone.contains(q)) {
+            matchesLinkedMember = true;
+            break;
+          }
+        }
+      }
+
+      return flatNo.contains(q) ||
+          wing.contains(q) ||
+          'flat $flatNo'.contains(q) ||
+          '$wing-$flatNo'.contains(q) ||
+          '$wing $flatNo'.contains(q) ||
+          ownerName.contains(q) ||
+          tenantName.contains(q) ||
+          ownerPhone.contains(q) ||
+          resType.contains(q) ||
+          matchesLinkedMember;
+    }).toList();
 
     return RefreshIndicator(
       onRefresh: _refreshData,
@@ -489,10 +535,108 @@ class _AdminControlsScreenState extends State<AdminControlsScreen> with SingleTi
               ],
             ),
           ),
+          const SizedBox(height: 12),
+
+          // Search Flats Bar
+          TextField(
+            key: const Key('accounts_search_field'),
+            controller: _accountsSearchController,
+            onChanged: (val) => setState(() => _accountsSearchQuery = val),
+            decoration: InputDecoration(
+              hintText: 'Search flat, wing, owner, tenant, or phone...',
+              hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textTertiary),
+              prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.textTertiary),
+              suffixIcon: _accountsSearchQuery.isNotEmpty
+                  ? IconButton(
+                      key: const Key('accounts_search_clear'),
+                      icon: const Icon(Icons.close, size: 18, color: AppColors.textSecondary),
+                      onPressed: () {
+                        _accountsSearchController.clear();
+                        setState(() => _accountsSearchQuery = '');
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Linked vs Unlinked Filter Chips
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: const Key('accounts_filter_all'),
+                visualDensity: VisualDensity.compact,
+                label: Text('All (${flats.length})', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                selected: _accountsLinkFilter == 'ALL',
+                onSelected: (_) => setState(() => _accountsLinkFilter = 'ALL'),
+              ),
+              ChoiceChip(
+                key: const Key('accounts_filter_linked'),
+                visualDensity: VisualDensity.compact,
+                label: Text('Linked ($linkedFlatsCount)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                selected: _accountsLinkFilter == 'LINKED',
+                onSelected: (_) => setState(() => _accountsLinkFilter = 'LINKED'),
+              ),
+              ChoiceChip(
+                key: const Key('accounts_filter_unlinked'),
+                visualDensity: VisualDensity.compact,
+                label: Text('Unlinked ($unlinkedFlatsCount)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                selected: _accountsLinkFilter == 'UNLINKED',
+                onSelected: (_) => setState(() => _accountsLinkFilter = 'UNLINKED'),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
 
+          // Empty filter result
+          if (filteredFlats.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(28),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'No flats match your search or filter.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                  ),
+                  if (_accountsSearchQuery.isNotEmpty || _accountsLinkFilter != 'ALL') ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () {
+                        _accountsSearchController.clear();
+                        setState(() {
+                          _accountsSearchQuery = '';
+                          _accountsLinkFilter = 'ALL';
+                        });
+                      },
+                      child: const Text('Reset Filters', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else
           // Flats Cards
-          ...flats.map((flat) {
+          ...filteredFlats.map((flat) {
             final String flatNo = flat['flatNumber']?.toString() ?? 'N/A';
             final String wing = flat['wing']?.toString() ?? 'A';
             final String resType = flat['residentType']?.toString().toUpperCase() == 'TENANT' ? 'Tenant' : 'Owner';

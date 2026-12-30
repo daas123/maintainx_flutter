@@ -423,6 +423,79 @@ void main() {
       expect(find.text('Manage Accounts & Limits'), findsWidgets);
     });
 
+    testWidgets('Admin Controls Accounts tab supports flat/owner/tenant search and Linked vs Unlinked filters', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final provider = AppStateProvider();
+      provider.setAdminMode(true);
+      provider.setAdminFlatsForTest([
+        {
+          'id': 'f-linked',
+          'flatNumber': '101',
+          'wing': 'A',
+          'residentType': 'OWNER',
+          'ownerName': 'Saad Vadanagara',
+          'ownerPhone': '8080742420',
+          'accountsCount': 2,
+          'maxAccounts': 5,
+          'accounts': [
+            {'name': 'Saad Vadanagara', 'phone': '8080742420'},
+          ],
+        },
+        {
+          'id': 'f-unlinked',
+          'flatNumber': '702',
+          'wing': 'B',
+          'residentType': 'TENANT',
+          'ownerName': 'Ramesh Iyer',
+          'tenantName': 'Ayan Khan',
+          'ownerPhone': '9988776655',
+          'accountsCount': 0,
+          'maxAccounts': 5,
+          'accounts': [],
+        },
+      ]);
+      await tester.pumpWidget(createTestApp(const AdminControlsScreen(), provider));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('accounts_search_field')), findsOneWidget);
+      expect(find.byKey(const Key('accounts_filter_all')), findsOneWidget);
+      expect(find.byKey(const Key('accounts_filter_linked')), findsOneWidget);
+      expect(find.byKey(const Key('accounts_filter_unlinked')), findsOneWidget);
+      expect(find.text('Flat 101'), findsOneWidget);
+      expect(find.text('Flat 702'), findsOneWidget);
+
+      // Filter: Linked only
+      await tester.tap(find.byKey(const Key('accounts_filter_linked')));
+      await tester.pumpAndSettle();
+      expect(find.text('Flat 101'), findsOneWidget);
+      expect(find.text('Flat 702'), findsNothing);
+
+      // Filter: Unlinked only
+      await tester.tap(find.byKey(const Key('accounts_filter_unlinked')));
+      await tester.pumpAndSettle();
+      expect(find.text('Flat 101'), findsNothing);
+      expect(find.text('Flat 702'), findsOneWidget);
+
+      // Filter: All + Search by tenant name
+      await tester.tap(find.byKey(const Key('accounts_filter_all')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('accounts_search_field')), 'Ayan');
+      await tester.pumpAndSettle();
+      expect(find.text('Flat 101'), findsNothing);
+      expect(find.text('Flat 702'), findsOneWidget);
+
+      // Search by flat number 101
+      await tester.enterText(find.byKey(const Key('accounts_search_field')), '101');
+      await tester.pumpAndSettle();
+      expect(find.text('Flat 101'), findsOneWidget);
+      expect(find.text('Flat 702'), findsNothing);
+    });
+
     testWidgets('Flat uniqueness per wing and single collection entry per flat in billing', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       final provider = AppStateProvider();
@@ -506,6 +579,9 @@ void main() {
       await tester.tap(find.text('Generate Bills'));
       await tester.pumpAndSettle();
 
+      // Verify fee defaults to defaultMaintenanceAmount (3000) when bills omit baseAmount
+      expect(find.widgetWithText(TextField, '3000'), findsOneWidget);
+
       expect(find.text('3. Defaulter Penalty Rule (Optional)'), findsOneWidget);
       expect(find.byKey(const Key('penalty_mode_none')), findsOneWidget);
       expect(find.byKey(const Key('penalty_mode_custom')), findsOneWidget);
@@ -527,6 +603,17 @@ void main() {
       await tester.tap(find.byKey(const Key('penalty_mode_strict_3')));
       await tester.pumpAndSettle();
       expect(find.textContaining('1 flat(s) match 3+ unpaid prior month(s)'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Verify fee defaults to last month's maintenance baseAmount (4250) when present in adminBills
+      provider.setAdminBills([
+        {'id': 'b1', 'flatId': 'f1', 'month': 10, 'year': 2026, 'baseAmount': 4250.0, 'status': 'PENDING', 'totalAmount': 4250.0, 'flat': {'id': 'f1', 'flatNumber': '101', 'wing': 'A'}},
+      ]);
+      await tester.tap(find.text('Generate Bills'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '4250'), findsOneWidget);
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -605,6 +692,134 @@ void main() {
       expect(logs.length, greaterThanOrEqualTo(2));
       expect(logs.first['entryType'], equals('FINE_REMOVED'));
       expect(logs.first['reason'], equals('Paid arrears in society office'));
+    });
+
+    testWidgets('AdminBillingScreen shows Wing filter chips only when building has multiple wings and filters bills by wing', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // 1. Single-wing / wingless building should NOT display Wing filter bar
+      final singleWingProvider = AppStateProvider();
+      singleWingProvider.setAdminMode(true);
+      singleWingProvider.setAdminBills([
+        {
+          'id': 'b-main-1',
+          'flatId': 'f1',
+          'month': 11,
+          'year': 2026,
+          'totalAmount': 3000.0,
+          'status': 'PENDING',
+          'flat': {'id': 'f1', 'flatNumber': '101', 'wing': 'Main', 'owner': {'name': 'Aman'}},
+        },
+      ]);
+
+      await tester.pumpWidget(createTestApp(const AdminBillingScreen(), singleWingProvider));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('billing_wing_filter_bar')), findsNothing);
+
+      // 2. Multi-wing building displays All Wings, Wing A, Wing B and filters cards
+      final multiWingProvider = AppStateProvider();
+      multiWingProvider.setAdminMode(true);
+      multiWingProvider.setAdminBills([
+        {
+          'id': 'b-a1',
+          'flatId': 'fa1',
+          'month': 11,
+          'year': 2026,
+          'totalAmount': 3000.0,
+          'status': 'PENDING',
+          'flat': {'id': 'fa1', 'flatNumber': '101', 'wing': 'A', 'owner': {'name': 'Aman'}},
+        },
+        {
+          'id': 'b-b1',
+          'flatId': 'fb1',
+          'month': 11,
+          'year': 2026,
+          'totalAmount': 3200.0,
+          'status': 'PENDING',
+          'flat': {'id': 'fb1', 'flatNumber': '202', 'wing': 'B', 'owner': {'name': 'Bilal'}},
+        },
+      ]);
+
+      await tester.pumpWidget(createTestApp(const AdminBillingScreen(), multiWingProvider));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('billing_wing_filter_bar')), findsOneWidget);
+      expect(find.byKey(const Key('billing_wing_filter_ALL')), findsOneWidget);
+      expect(find.byKey(const Key('billing_wing_filter_A')), findsOneWidget);
+      expect(find.byKey(const Key('billing_wing_filter_B')), findsOneWidget);
+      expect(find.textContaining('Flat 101'), findsOneWidget);
+      expect(find.textContaining('Flat 202'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('billing_wing_filter_A')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Flat 101'), findsOneWidget);
+      expect(find.textContaining('Flat 202'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('billing_wing_filter_B')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Flat 101'), findsNothing);
+      expect(find.textContaining('Flat 202'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('billing_wing_filter_ALL')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Flat 101'), findsOneWidget);
+      expect(find.textContaining('Flat 202'), findsOneWidget);
+    });
+
+    testWidgets('AdminBillingScreen paginates large bill lists with Load More button', (WidgetTester tester) async {
+      final largeProvider = AppStateProvider();
+      final bills = List.generate(75, (i) {
+        final flatNum = '${101 + i}';
+        return {
+          'id': 'b-$i',
+          'flatId': 'f-$i',
+          'month': (i % 12) + 1,
+          'year': 2026,
+          'totalAmount': 2500.0,
+          'status': 'PENDING',
+          'flat': {'id': 'f-$i', 'flatNumber': flatNum, 'wing': 'A', 'owner': {'name': 'Owner $i'}},
+        };
+      });
+      largeProvider.setAdminBills(bills);
+
+      await tester.pumpWidget(createTestApp(const AdminBillingScreen(), largeProvider));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing 50 of 75 bills'), findsOneWidget);
+      expect(find.byKey(const Key('admin_billing_top_load_more_btn')), findsOneWidget);
+      expect(find.textContaining('Flat 175'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('admin_billing_top_load_more_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing 75 of 75 bills'), findsOneWidget);
+      expect(find.byKey(const Key('admin_billing_top_load_more_btn')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.textContaining('Flat 175'),
+        600,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Flat 175'), findsOneWidget);
+    });
+
+    test('AppStateProvider.getLogsForBill supports O(1) billHint lookup', () {
+      final provider = AppStateProvider();
+      final logs = provider.getLogsForBill(
+        'b-hint',
+        billHint: {
+          'id': 'b-hint',
+          'statusHistory': [
+            {
+              'id': 'log-1',
+              'reason': 'Direct hint lookup',
+              'timestamp': '2026-12-20T10:00:00Z',
+            },
+          ],
+        },
+      );
+      expect(logs.length, 1);
+      expect(logs.first['reason'], 'Direct hint lookup');
     });
   });
 }

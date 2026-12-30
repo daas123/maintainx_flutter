@@ -108,10 +108,31 @@ class AppStateProvider extends ChangeNotifier {
   Map<String, dynamic>? get adminBillsSummary => _adminBillsSummary;
   Map<String, dynamic>? _adminBillingMeta;
   Map<String, dynamic>? get adminBillingMeta => _adminBillingMeta;
+  Map<String, dynamic>? _adminBillsPagination;
+  Map<String, dynamic>? get adminBillsPagination => _adminBillsPagination;
+  List<dynamic> _adminWingSummary = [];
+  List<dynamic> get adminWingSummary => _adminWingSummary;
   String _lastBillActionMessage = '';
   String get lastBillActionMessage => _lastBillActionMessage;
   bool _isAdminBillsLoading = false;
   bool get isAdminBillsLoading => _isAdminBillsLoading;
+  bool _isLoadingMoreAdminBills = false;
+  bool get isLoadingMoreAdminBills => _isLoadingMoreAdminBills;
+  bool get hasMoreAdminBills => _adminBillsPagination?['hasMore'] == true;
+  int? _activeAdminBillMonth;
+  int? _activeAdminBillYear;
+  String? _activeAdminBillStatus;
+  String? _activeAdminBillWing;
+  String? _activeAdminBillSearch;
+  int _activeAdminBillLimit = 100;
+
+  List<String> get adminAvailableWings {
+    final raw = _adminBillingMeta?['availableWings'];
+    if (raw is List) {
+      return raw.map((e) => e.toString().trim()).where((w) => w.isNotEmpty).toList();
+    }
+    return const [];
+  }
 
   // Bill status change audit logs: map of billId -> List of log maps
   Map<String, List<Map<String, dynamic>>> _billStatusLogs = {};
@@ -155,12 +176,16 @@ class AppStateProvider extends ChangeNotifier {
     return all;
   }
 
-  List<Map<String, dynamic>> getLogsForBill(String billId) {
+  List<Map<String, dynamic>> getLogsForBill(
+    String billId, {
+    Map<String, dynamic>? billHint,
+  }) {
     final localLogs = _billStatusLogs[billId] ?? [];
-    final billObj = _adminBills.firstWhere(
-      (b) => b['id']?.toString() == billId,
-      orElse: () => null,
-    );
+    final dynamic billObj = billHint ??
+        _adminBills.firstWhere(
+          (b) => b['id']?.toString() == billId,
+          orElse: () => null,
+        );
     if (billObj != null && billObj['statusHistory'] is List) {
       final backendLogs = (billObj['statusHistory'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
@@ -1205,6 +1230,13 @@ class AppStateProvider extends ChangeNotifier {
     _adminBills.clear();
     _adminBillsSummary = null;
     _adminBillingMeta = null;
+    _adminBillsPagination = null;
+    _adminWingSummary = [];
+    _activeAdminBillMonth = null;
+    _activeAdminBillYear = null;
+    _activeAdminBillStatus = null;
+    _activeAdminBillWing = null;
+    _activeAdminBillSearch = null;
     _pendingRequests.clear();
     _flatPendingRequests.clear();
     _incomes.clear();
@@ -2105,6 +2137,8 @@ class AppStateProvider extends ChangeNotifier {
         _adminBills.clear();
         _adminBillsSummary = null;
         _adminBillingMeta = null;
+        _adminBillsPagination = null;
+        _adminWingSummary = [];
         _pendingRequests.clear();
         _adminCommitteeFlats.clear();
         _adminCommitteeSummary = null;
@@ -2136,6 +2170,8 @@ class AppStateProvider extends ChangeNotifier {
                   _adminBills.clear();
                   _adminBillsSummary = null;
                   _adminBillingMeta = null;
+                  _adminBillsPagination = null;
+                  _adminWingSummary = [];
                   _pendingRequests.clear();
                   _adminCommitteeFlats.clear();
                   _adminCommitteeSummary = null;
@@ -2595,6 +2631,8 @@ class AppStateProvider extends ChangeNotifier {
 
   void setAdminBills(List<dynamic> bills) {
     _adminBills = bills;
+    _adminBillsPagination = null;
+    _adminWingSummary = [];
     notifyListeners();
   }
 
@@ -2622,6 +2660,11 @@ class AppStateProvider extends ChangeNotifier {
 
   void setFlatPendingRequestsForTest(List<dynamic> requests) {
     _flatPendingRequests = List<dynamic>.from(requests);
+    notifyListeners();
+  }
+
+  void setAdminFlatsForTest(List<dynamic> flats) {
+    _adminFlats = List<dynamic>.from(flats);
     notifyListeners();
   }
 
@@ -2804,14 +2847,75 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchAdminBills() async {
-    _isAdminBillsLoading = true;
+  Future<void> fetchAdminBills({
+    int? month,
+    int? year,
+    String? status,
+    String? wing,
+    String? search,
+    int page = 1,
+    int limit = 100,
+    bool append = false,
+    bool preserveActiveFilters = false,
+  }) async {
+    final int? effectiveMonth = preserveActiveFilters ? _activeAdminBillMonth : month;
+    final int? effectiveYear = preserveActiveFilters ? _activeAdminBillYear : year;
+    final String? effectiveStatus = preserveActiveFilters ? _activeAdminBillStatus : status;
+    final String? effectiveWing = preserveActiveFilters ? _activeAdminBillWing : wing;
+    final String? effectiveSearch = preserveActiveFilters ? _activeAdminBillSearch : search;
+    final int effectiveLimit = preserveActiveFilters ? _activeAdminBillLimit : limit;
+
+    if (append) {
+      if (_isLoadingMoreAdminBills || _isAdminBillsLoading) return;
+      _isLoadingMoreAdminBills = true;
+    } else {
+      _isAdminBillsLoading = true;
+      if (!preserveActiveFilters) {
+        _activeAdminBillMonth = month;
+        _activeAdminBillYear = year;
+        _activeAdminBillStatus = status;
+        _activeAdminBillWing = wing;
+        _activeAdminBillSearch = search;
+        _activeAdminBillLimit = limit;
+      }
+    }
     notifyListeners();
     try {
-      final response = await _billService.getAllBills();
+      final response = await _billService.getAllBills(
+        month: effectiveMonth,
+        year: effectiveYear,
+        status: effectiveStatus,
+        wing: effectiveWing,
+        search: effectiveSearch,
+        page: page,
+        limit: effectiveLimit,
+      );
       if (response.data != null && response.data['success'] == true) {
-        _adminBills = response.data['data'] ?? [];
+        final List<dynamic> fetched = List<dynamic>.from(response.data['data'] ?? const []);
+        if (append) {
+          final existingIds = _adminBills.map((b) => b['id']?.toString()).toSet();
+          final merged = List<dynamic>.from(_adminBills);
+          for (final item in fetched) {
+            final id = item['id']?.toString();
+            if (id == null || !existingIds.contains(id)) {
+              merged.add(item);
+            }
+          }
+          _adminBills = merged;
+        } else {
+          _adminBills = fetched;
+        }
         _adminBillsSummary = response.data['summary'];
+        if (response.data['wingSummary'] is List) {
+          _adminWingSummary = List<dynamic>.from(response.data['wingSummary'] as List);
+        } else if (!append) {
+          _adminWingSummary = [];
+        }
+        if (response.data['pagination'] is Map) {
+          _adminBillsPagination = Map<String, dynamic>.from(response.data['pagination'] as Map);
+        } else if (!append) {
+          _adminBillsPagination = null;
+        }
         if (response.data['billingMeta'] is Map) {
           _adminBillingMeta = Map<String, dynamic>.from(response.data['billingMeta'] as Map);
         }
@@ -2819,9 +2923,28 @@ class AppStateProvider extends ChangeNotifier {
     } catch (e) {
       print('[FETCH ADMIN BILLS ERROR] $e');
     } finally {
-      _isAdminBillsLoading = false;
+      if (append) {
+        _isLoadingMoreAdminBills = false;
+      } else {
+        _isAdminBillsLoading = false;
+      }
       notifyListeners();
     }
+  }
+
+  Future<void> fetchMoreAdminBills() async {
+    if (!hasMoreAdminBills || _isLoadingMoreAdminBills || _isAdminBillsLoading) return;
+    final currentPage = int.tryParse(_adminBillsPagination?['page']?.toString() ?? '1') ?? 1;
+    await fetchAdminBills(
+      month: _activeAdminBillMonth,
+      year: _activeAdminBillYear,
+      status: _activeAdminBillStatus,
+      wing: _activeAdminBillWing,
+      search: _activeAdminBillSearch,
+      page: currentPage + 1,
+      limit: _activeAdminBillLimit,
+      append: true,
+    );
   }
 
   Future<bool> approveJoinRequest(String mappingId) async {
@@ -3003,7 +3126,7 @@ class AppStateProvider extends ChangeNotifier {
       );
       if (response.data != null && response.data['success'] == true) {
         _lastBillActionMessage = response.data['message']?.toString() ?? 'Bills generated successfully!';
-        await fetchAdminBills();
+        await fetchAdminBills(preserveActiveFilters: true);
         return true;
       }
       _lastBillActionMessage = response.data?['message']?.toString() ?? 'Failed to generate bills.';
@@ -3619,7 +3742,11 @@ class AppStateProvider extends ChangeNotifier {
         };
         final response = await _apiService.patch('/admin/bills/$billId/status', data: payload);
         if (response.data != null && response.data['success'] == true) {
-          await Future.wait([fetchAdminBills(), fetchBills(), fetchDashboard()]);
+          await Future.wait([
+            fetchAdminBills(preserveActiveFilters: true),
+            fetchBills(),
+            fetchDashboard(),
+          ]);
           return true;
         }
       } catch (e) {
@@ -3737,7 +3864,7 @@ class AppStateProvider extends ChangeNotifier {
       final response = await _apiService.patch('/admin/bills/$billId/adjust', data: payload);
       if (response.data != null && response.data['success'] == true) {
         _lastBillActionMessage = response.data['message']?.toString() ?? 'Bill adjusted successfully.';
-        await fetchAdminBills();
+        await fetchAdminBills(preserveActiveFilters: true);
         return true;
       }
       _lastBillActionMessage = response.data?['message']?.toString() ?? 'Failed to adjust bill.';

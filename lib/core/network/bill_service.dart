@@ -8,12 +8,25 @@ class BillService {
     return await _api.get('/bills/my');
   }
 
-  Future<Response> getAllBills({int? month, int? year, String? status, String? flatId}) async {
+  Future<Response> getAllBills({
+    int? month,
+    int? year,
+    String? status,
+    String? flatId,
+    String? wing,
+    String? search,
+    int? page,
+    int? limit,
+  }) async {
     final query = <String, dynamic>{};
     if (month != null) query['month'] = month;
     if (year != null) query['year'] = year;
-    if (status != null) query['status'] = status;
-    if (flatId != null) query['flatId'] = flatId;
+    if (status != null && status.isNotEmpty) query['status'] = status;
+    if (flatId != null && flatId.isNotEmpty) query['flatId'] = flatId;
+    if (wing != null && wing.isNotEmpty) query['wing'] = wing;
+    if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+    if (page != null) query['page'] = page;
+    if (limit != null) query['limit'] = limit;
     return await _api.get('/admin/bills', queryParameters: query);
   }
 

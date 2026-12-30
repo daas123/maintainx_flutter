@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -14,11 +15,15 @@ class AdminBillingScreen extends StatefulWidget {
 }
 
 class _AdminBillingScreenState extends State<AdminBillingScreen> {
+  static const int _pageStep = 50;
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   String _searchQuery = '';
   String _activeFilter = 'UNPAID'; // 'UNPAID' or 'ALL'
   String _selectedMonthFilter = 'ALL'; // 'ALL' or 'YYYY-M'
   String _selectedWingFilter = 'ALL'; // 'ALL' or wing name
+  int _visibleLimit = _pageStep;
+  Timer? _searchDebounce;
 
   static const List<String> _fullMonthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -33,16 +38,83 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = Provider.of<AppStateProvider>(context, listen: false);
-      state.fetchAdminBills();
+      state.fetchAdminBills(status: _activeFilter == 'UNPAID' ? 'UNPAID' : null);
     });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 300) {
+      _loadMoreBills();
+    }
+  }
+
+  void _loadMoreBills({int currentDisplayCount = 0}) {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    final bool hasMoreLocal = currentDisplayCount > 0
+        ? currentDisplayCount > _visibleLimit
+        : state.adminBills.length > _visibleLimit;
+
+    if (hasMoreLocal) {
+      setState(() {
+        _visibleLimit += _pageStep;
+      });
+    }
+
+    if (state.hasMoreAdminBills && !state.isLoadingMoreAdminBills && !state.isAdminBillsLoading) {
+      final int remainingLocal = (currentDisplayCount > 0 ? currentDisplayCount : state.adminBills.length) - _visibleLimit;
+      if (remainingLocal < _pageStep) {
+        state.fetchMoreAdminBills();
+      }
+    }
+  }
+
+  Future<void> _fetchServerBills() async {
+    final state = Provider.of<AppStateProvider>(context, listen: false);
+    if (!state.isAuthenticated || state.adminBillsPagination == null) return;
+
+    int? month;
+    int? year;
+    if (_selectedMonthFilter != 'ALL') {
+      final parts = _selectedMonthFilter.split('-');
+      if (parts.length == 2) {
+        year = int.tryParse(parts[0]);
+        month = int.tryParse(parts[1]);
+      }
+    }
+
+    await state.fetchAdminBills(
+      month: month,
+      year: year,
+      status: _activeFilter == 'UNPAID' ? 'UNPAID' : null,
+      wing: _selectedWingFilter == 'ALL' ? null : _selectedWingFilter,
+      search: _searchQuery.trim().isEmpty ? null : _searchQuery.trim(),
+    );
+  }
+
+  void _updateFilterAndReload({
+    String? activeFilter,
+    String? selectedMonthFilter,
+    String? selectedWingFilter,
+  }) {
+    setState(() {
+      if (activeFilter != null) _activeFilter = activeFilter;
+      if (selectedMonthFilter != null) _selectedMonthFilter = selectedMonthFilter;
+      if (selectedWingFilter != null) _selectedWingFilter = selectedWingFilter;
+      _visibleLimit = _pageStep;
+    });
+    _fetchServerBills();
   }
 
   int _countQualifyingDefaulterFlats(
@@ -65,6 +137,54 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       unpaidPeriodsByFlat.putIfAbsent(fid, () => <String>{}).add('$y-$m');
     }
     return unpaidPeriodsByFlat.values.where((periods) => periods.length >= thresholdMonths).length;
+  }
+
+  String _resolveDefaultMaintenanceFee(AppStateProvider state) {
+    final dynamic metaLast = state.adminBillingMeta?['lastMaintenanceAmount'];
+    final double? parsedMetaLast = metaLast != null ? double.tryParse(metaLast.toString()) : null;
+    if (parsedMetaLast != null && parsedMetaLast > 0) {
+      return parsedMetaLast.toStringAsFixed(0);
+    }
+
+    int latestIdx = -1;
+    for (final b in state.adminBills) {
+      if (b is! Map) continue;
+      final int? m = int.tryParse(b['month']?.toString() ?? '');
+      final int? y = int.tryParse(b['year']?.toString() ?? '');
+      final double? base = double.tryParse(b['baseAmount']?.toString() ?? '');
+      if (m == null || y == null || base == null || base <= 0) continue;
+      final int idx = y * 12 + m;
+      if (idx > latestIdx) latestIdx = idx;
+    }
+    if (latestIdx >= 0) {
+      final Map<double, int> freq = {};
+      double? bestAmt;
+      int bestCount = 0;
+      for (final b in state.adminBills) {
+        if (b is! Map) continue;
+        final int? m = int.tryParse(b['month']?.toString() ?? '');
+        final int? y = int.tryParse(b['year']?.toString() ?? '');
+        if (m == null || y == null || (y * 12 + m) != latestIdx) continue;
+        final double? base = double.tryParse(b['baseAmount']?.toString() ?? '');
+        if (base == null || base <= 0) continue;
+        final int count = (freq[base] ?? 0) + 1;
+        freq[base] = count;
+        if (count > bestCount) {
+          bestCount = count;
+          bestAmt = base;
+        }
+      }
+      if (bestAmt != null && bestAmt > 0) {
+        return bestAmt.toStringAsFixed(0);
+      }
+    }
+
+    final dynamic defaultAmt = state.adminBillingMeta?['defaultMaintenanceAmount'];
+    final double? parsedDefault = defaultAmt != null ? double.tryParse(defaultAmt.toString()) : null;
+    if (parsedDefault != null && parsedDefault > 0) {
+      return parsedDefault.toStringAsFixed(0);
+    }
+    return '3000';
   }
 
   Set<String> _extractGeneratedMonthKeys(AppStateProvider state) {
@@ -130,10 +250,7 @@ class _AdminBillingScreenState extends State<AdminBillingScreen> {
       }
     }
 
-    final defaultAmt = state.adminBillingMeta?['defaultMaintenanceAmount'];
-    final initialFeeText = defaultAmt != null
-        ? (double.tryParse(defaultAmt.toString())?.toStringAsFixed(0) ?? '3000')
-        : '3000';
+    final initialFeeText = _resolveDefaultMaintenanceFee(state);
     final TextEditingController amountController = TextEditingController(text: initialFeeText);
     final TextEditingController penaltyAmountController = TextEditingController(text: '500');
     final TextEditingController penaltyNoteController = TextEditingController();
@@ -2067,9 +2184,23 @@ Society Management Committee''';
   Widget build(BuildContext context) {
     final stateProvider = context.watch<AppStateProvider>();
     final allBills = stateProvider.adminBills;
+    final pagination = stateProvider.adminBillsPagination;
+    final bool isServerPaginated = pagination != null;
 
-    // Collect distinct months present in bills (newest first)
+    // Collect distinct months present in billingMeta and loaded bills (newest first)
     final Map<String, Map<String, int>> billMonthsMap = {};
+    final dynamic metaMonthsRaw = stateProvider.adminBillingMeta?['generatedMonths'];
+    if (metaMonthsRaw is List) {
+      for (final item in metaMonthsRaw) {
+        if (item is Map) {
+          final int? m = int.tryParse(item['month']?.toString() ?? '');
+          final int? y = int.tryParse(item['year']?.toString() ?? '');
+          if (m != null && y != null && m >= 1 && m <= 12) {
+            billMonthsMap['$y-$m'] = {'month': m, 'year': y};
+          }
+        }
+      }
+    }
     for (final b in allBills) {
       final int? m = int.tryParse(b['month']?.toString() ?? '');
       final int? y = int.tryParse(b['year']?.toString() ?? '');
@@ -2090,46 +2221,39 @@ Society Management Committee''';
         ? allBills
         : allBills.where((b) => '${b['year']}-${b['month']}' == activeMonthKey).toList();
 
-    // Summary totals for the active month selection
-    double totalPendingAmt = 0.0;
-    double totalCollectedAmt = 0.0;
-    int paidCount = 0;
-    int unpaidCount = 0;
-    for (final b in bills) {
-      final double amt = double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0;
-      final String s = b['status']?.toString().toUpperCase() ?? 'PENDING';
-      if (s == 'PAID') {
-        paidCount++;
-        totalCollectedAmt += amt;
-      } else {
-        unpaidCount++;
-        totalPendingAmt += amt;
+    // Collect distinct wings across billingMeta & loaded bills (sorted alphabetically)
+    final Set<String> allBuildingWingsSet = {};
+    for (final w in stateProvider.adminAvailableWings) {
+      allBuildingWingsSet.add(w);
+    }
+    for (final b in allBills) {
+      final rawWing = (b['flat']?['wing'] ?? '').toString().trim();
+      if (rawWing.isNotEmpty) {
+        allBuildingWingsSet.add(rawWing);
       }
     }
+    final List<String> sortedBuildingWings = allBuildingWingsSet.toList()..sort();
+    final bool hasBuildingWings = sortedBuildingWings.length > 1;
+    final String activeWingFilter =
+        (hasBuildingWings && _selectedWingFilter != 'ALL' && sortedBuildingWings.contains(_selectedWingFilter))
+            ? _selectedWingFilter
+            : 'ALL';
 
-    // 2. Wing-wise stats processing (show only when > 1 wing to keep UI crisp)
-    final Map<String, List<dynamic>> billsByWing = {};
-    for (var b in bills) {
-      final String wing = b['flat']?['wing'] ?? 'Main';
-      billsByWing.putIfAbsent(wing, () => []).add(b);
-    }
-
+    // 2. Wing-wise stats processing (prefer full-dataset wingSummary when paginated)
     final List<Widget> wingCollectionWidgets = [];
-    if (billsByWing.length > 1) {
-      billsByWing.forEach((wing, wingBills) {
-        final double billed = wingBills.fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
-        final double collected = wingBills
-            .where((b) => b['status']?.toString().toUpperCase() == 'PAID')
-            .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
-
+    final serverWingSummary = stateProvider.adminWingSummary;
+    if (isServerPaginated && serverWingSummary.isNotEmpty) {
+      for (final rawEntry in serverWingSummary) {
+        if (rawEntry is! Map) continue;
+        final String wing = (rawEntry['wing'] ?? 'Main').toString();
+        final double billed = double.tryParse(rawEntry['billed']?.toString() ?? '0') ?? 0.0;
+        final double collected = double.tryParse(rawEntry['collected']?.toString() ?? '0') ?? 0.0;
         final double progress = billed > 0 ? collected / billed : 0.0;
-        final bool isWingSelected = _selectedWingFilter == wing;
+        final bool isWingSelected = activeWingFilter == wing;
 
         wingCollectionWidgets.add(
           GestureDetector(
-            onTap: () => setState(() {
-              _selectedWingFilter = isWingSelected ? 'ALL' : wing;
-            }),
+            onTap: () => _updateFilterAndReload(selectedWingFilter: isWingSelected ? 'ALL' : wing),
             child: Container(
               width: 170,
               margin: const EdgeInsets.only(right: 12),
@@ -2184,15 +2308,126 @@ Society Management Committee''';
             ),
           ),
         );
-      });
+      }
+    } else {
+      final Map<String, List<dynamic>> billsByWing = {};
+      for (var b in bills) {
+        final String wing = (b['flat']?['wing'] ?? 'Main').toString().trim();
+        billsByWing.putIfAbsent(wing.isEmpty ? 'Main' : wing, () => []).add(b);
+      }
+
+      if (billsByWing.length > 1) {
+        billsByWing.forEach((wing, wingBills) {
+          final double billed = wingBills.fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
+          final double collected = wingBills
+              .where((b) => b['status']?.toString().toUpperCase() == 'PAID')
+              .fold(0.0, (sum, b) => sum + (double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0));
+
+          final double progress = billed > 0 ? collected / billed : 0.0;
+          final bool isWingSelected = activeWingFilter == wing;
+
+          wingCollectionWidgets.add(
+            GestureDetector(
+              onTap: () => _updateFilterAndReload(selectedWingFilter: isWingSelected ? 'ALL' : wing),
+              child: Container(
+                width: 170,
+                margin: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: isWingSelected ? AppColors.primaryLight.withValues(alpha: 0.4) : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isWingSelected ? AppColors.primary : AppColors.border,
+                    width: isWingSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Wing $wing',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${(progress * 100).toStringAsFixed(0)}%',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.success),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress.isFinite ? progress : 0.0,
+                        backgroundColor: AppColors.background,
+                        color: AppColors.primary,
+                        minHeight: 7,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '₹${collected.toStringAsFixed(0)} / ₹${billed.toStringAsFixed(0)}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        });
+      }
     }
 
-    // 3. Status + Wing filter processing
-    final List<dynamic> filteredByStatus = bills.where((b) {
-      if (_selectedWingFilter != 'ALL') {
-        final w = (b['flat']?['wing'] ?? 'Main').toString();
-        if (w != _selectedWingFilter) return false;
+    // 3. Apply Wing filter for active list & status counts
+    final List<dynamic> wingFilteredBills = activeWingFilter == 'ALL'
+        ? bills
+        : bills.where((b) {
+            final w = (b['flat']?['wing'] ?? 'Main').toString().trim();
+            return (w.isEmpty ? 'Main' : w) == activeWingFilter;
+          }).toList();
+
+    // Summary totals for the active month & wing selection
+    double totalPendingAmt = 0.0;
+    double totalCollectedAmt = 0.0;
+    int paidCount = 0;
+    int unpaidCount = 0;
+    int allScopeCount = wingFilteredBills.length;
+
+    final serverSummary = stateProvider.adminBillsSummary;
+    if (isServerPaginated && serverSummary != null) {
+      paidCount = int.tryParse(serverSummary['paid']?.toString() ?? '') ?? 0;
+      final int pendingCnt = int.tryParse(serverSummary['pending']?.toString() ?? '') ?? 0;
+      final int overdueCnt = int.tryParse(serverSummary['overdue']?.toString() ?? '') ?? 0;
+      unpaidCount = pendingCnt + overdueCnt;
+      totalCollectedAmt = double.tryParse(serverSummary['collectedAmount']?.toString() ?? '0') ?? 0.0;
+      final double totalBilledAmt = double.tryParse(serverSummary['totalBilledAmount']?.toString() ?? '0') ?? 0.0;
+      totalPendingAmt = (totalBilledAmt - totalCollectedAmt) > 0 ? (totalBilledAmt - totalCollectedAmt) : 0.0;
+      allScopeCount = int.tryParse(serverSummary['total']?.toString() ?? '') ?? (paidCount + unpaidCount);
+    } else {
+      for (final b in wingFilteredBills) {
+        final double amt = double.tryParse(b['totalAmount']?.toString() ?? '0') ?? 0.0;
+        final String s = b['status']?.toString().toUpperCase() ?? 'PENDING';
+        if (s == 'PAID') {
+          paidCount++;
+          totalCollectedAmt += amt;
+        } else {
+          unpaidCount++;
+          totalPendingAmt += amt;
+        }
       }
+    }
+
+    // 4. Status filter processing
+    final List<dynamic> filteredByStatus = wingFilteredBills.where((b) {
       if (_activeFilter == 'UNPAID') {
         final status = b['status']?.toString().toUpperCase();
         return status == 'PENDING' || status == 'OVERDUE';
@@ -2200,7 +2435,7 @@ Society Management Committee''';
       return true; // 'ALL'
     }).toList();
 
-    // 4. Search filter
+    // 5. Search filter
     final displayBills = filteredByStatus.where((b) {
       final flatNo = b['flat']?['flatNumber']?.toString().toLowerCase() ?? '';
       final wing = b['flat']?['wing']?.toString().toLowerCase() ?? '';
@@ -2208,6 +2443,17 @@ Society Management Committee''';
       final query = _searchQuery.toLowerCase();
       return flatNo.contains(query) || ownerName.contains(query) || wing.contains(query);
     }).toList();
+
+    // 6. Client-side slice + server pagination indicators
+    final List<dynamic> visibleBills = displayBills.length > _visibleLimit
+        ? displayBills.sublist(0, _visibleLimit)
+        : displayBills;
+    final bool hasMoreLocal = displayBills.length > visibleBills.length;
+    final bool hasMoreServer = isServerPaginated && stateProvider.hasMoreAdminBills;
+    final bool hasMoreAny = hasMoreLocal || hasMoreServer;
+    final int totalMatchingCount = isServerPaginated
+        ? (int.tryParse(pagination['totalRecords']?.toString() ?? '') ?? displayBills.length)
+        : displayBills.length;
 
     final bool isMultiMonthAll = monthEntries.length > 1 && activeMonthKey == 'ALL';
     final String unitLabel = isMultiMonthAll ? 'Bill' : 'Flat';
@@ -2235,13 +2481,24 @@ Society Management Committee''';
             ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () async => await stateProvider.fetchAdminBills(),
-              child: SingleChildScrollView(
+              onRefresh: () async {
+                setState(() => _visibleLimit = _pageStep);
+                if (isServerPaginated && stateProvider.isAuthenticated) {
+                  await _fetchServerBills();
+                } else {
+                  await stateProvider.fetchAdminBills();
+                }
+              },
+              child: CustomScrollView(
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
               // Section 1: Clear 2-Card Summary for Elderly Admins
               Row(
                 children: [
@@ -2337,7 +2594,7 @@ Society Management Committee''';
                         child: ChoiceChip(
                           label: const Text('All Months', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
                           selected: activeMonthKey == 'ALL',
-                          onSelected: (_) => setState(() => _selectedMonthFilter = 'ALL'),
+                          onSelected: (_) => _updateFilterAndReload(selectedMonthFilter: 'ALL'),
                           selectedColor: AppColors.primaryLight,
                           labelStyle: TextStyle(
                             color: activeMonthKey == 'ALL' ? AppColors.primary : AppColors.textSecondary,
@@ -2356,7 +2613,55 @@ Society Management Committee''';
                               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                             ),
                             selected: isSelected,
-                            onSelected: (_) => setState(() => _selectedMonthFilter = entry.key),
+                            onSelected: (_) => _updateFilterAndReload(selectedMonthFilter: entry.key),
+                            selectedColor: AppColors.primaryLight,
+                            labelStyle: TextStyle(
+                              color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // Wing Filter Chips (shown only when building has multiple wings)
+              if (hasBuildingWings) ...[
+                SizedBox(
+                  key: const Key('billing_wing_filter_bar'),
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: const Key('billing_wing_filter_ALL'),
+                          label: const Text('All Wings', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          selected: activeWingFilter == 'ALL',
+                          onSelected: (_) => _updateFilterAndReload(selectedWingFilter: 'ALL'),
+                          selectedColor: AppColors.primaryLight,
+                          labelStyle: TextStyle(
+                            color: activeWingFilter == 'ALL' ? AppColors.primary : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      ...sortedBuildingWings.map((wing) {
+                        final bool isSelected = activeWingFilter == wing;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            key: Key('billing_wing_filter_$wing'),
+                            label: Text(
+                              'Wing $wing',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                            selected: isSelected,
+                            onSelected: (_) => _updateFilterAndReload(
+                              selectedWingFilter: isSelected ? 'ALL' : wing,
+                            ),
                             selectedColor: AppColors.primaryLight,
                             labelStyle: TextStyle(
                               color: isSelected ? AppColors.primary : AppColors.textSecondary,
@@ -2395,7 +2700,7 @@ Society Management Committee''';
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
-                          onTap: () => setState(() => _activeFilter = 'UNPAID'),
+                          onTap: () => _updateFilterAndReload(activeFilter: 'UNPAID'),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
@@ -2413,7 +2718,7 @@ Society Management Committee''';
                           ),
                         ),
                         GestureDetector(
-                          onTap: () => setState(() => _activeFilter = 'ALL'),
+                          onTap: () => _updateFilterAndReload(activeFilter: 'ALL'),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
@@ -2421,7 +2726,7 @@ Society Management Committee''';
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              'All (${bills.length})',
+                              'All ($allScopeCount)',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
@@ -2457,80 +2762,128 @@ Society Management Committee''';
                   onChanged: (val) {
                     setState(() {
                       _searchQuery = val.trim();
+                      _visibleLimit = _pageStep;
                     });
+                    if (isServerPaginated && stateProvider.isAuthenticated) {
+                      _searchDebounce?.cancel();
+                      _searchDebounce = Timer(const Duration(milliseconds: 350), _fetchServerBills);
+                    }
                   },
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // Bills List View
-              if (displayBills.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(32),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  alignment: Alignment.center,
-                  child: Column(
-                    children: [
-                      Icon(Icons.check_circle_outline, color: AppColors.success, size: 48),
-                      const SizedBox(height: 12),
-                      Text(
-                        _activeFilter == 'UNPAID' ? 'No Outstanding Defaulters!' : 'No Bills Found',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              const SizedBox(height: 10),
+              if (visibleBills.isNotEmpty)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Showing ${visibleBills.length} of $totalMatchingCount bills',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _searchQuery.isNotEmpty
-                            ? 'Try clearing the search query.'
-                            : _activeFilter == 'UNPAID'
-                                ? 'All flat owners have cleared their maintenance bills.'
-                                : 'Tap "Generate Bills" below to generate maintenance for this month.',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                        textAlign: TextAlign.center,
+                    ),
+                    if (hasMoreAny)
+                      InkWell(
+                        key: const Key('admin_billing_top_load_more_btn'),
+                        onTap: stateProvider.isLoadingMoreAdminBills
+                            ? null
+                            : () => _loadMoreBills(currentDisplayCount: displayBills.length),
+                        child: Text(
+                          stateProvider.isLoadingMoreAdminBills ? 'Loading...' : 'Load +$_pageStep',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
                       ),
-                    ],
+                  ],
+                ),
+              const SizedBox(height: 14),
+                        ],
+                      ),
+                    ),
                   ),
-                )
-              else
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: displayBills.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final bill = displayBills[index];
-                    final flat = bill['flat'];
-                    final owner = flat != null ? flat['owner'] : null;
-                    final flatNo = flat != null ? flat['flatNumber'] ?? 'N/A' : 'N/A';
-                    final wing = flat != null ? flat['wing'] ?? 'Main' : 'Main';
-                    final floor = flat != null ? flat['floor']?.toString() ?? '' : '';
-                    final ownerName = (owner != null ? owner['name'] : null) ?? (flat != null ? flat['ownerName'] : null) ?? 'No Owner';
-                    final phone = (owner != null ? owner['phone'] : null) ?? (flat != null ? flat['ownerPhone'] : null) ?? '';
 
-                    final months = [
-                      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-                    ];
-                    final monthName = bill['month'] != null && bill['month'] >= 1 && bill['month'] <= 12
-                        ? months[bill['month'] - 1]
-                        : 'Oct';
-                    final period = '$monthName ${bill['year'] ?? 2026}';
+                  // Bills Empty State vs Virtualized SliverList
+                  if (visibleBills.isEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                      sliver: SliverToBoxAdapter(
+                        child: Container(
+                          padding: const EdgeInsets.all(32),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: Column(
+                            children: [
+                              Icon(Icons.check_circle_outline, color: AppColors.success, size: 48),
+                              const SizedBox(height: 12),
+                              Text(
+                                _activeFilter == 'UNPAID' ? 'No Outstanding Defaulters!' : 'No Bills Found',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _searchQuery.isNotEmpty
+                                    ? 'Try clearing the search query.'
+                                    : _activeFilter == 'UNPAID'
+                                        ? 'All flat owners have cleared their maintenance bills.'
+                                        : 'Tap "Generate Bills" below to generate maintenance for this month.',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.builder(
+                        itemCount: visibleBills.length,
+                        itemBuilder: (context, index) {
+                          final bill = visibleBills[index];
+                          final flat = bill['flat'];
+                          final owner = flat != null ? flat['owner'] : null;
+                          final flatNo = flat != null ? flat['flatNumber'] ?? 'N/A' : 'N/A';
+                          final wing = flat != null ? flat['wing'] ?? 'Main' : 'Main';
+                          final floor = flat != null ? flat['floor']?.toString() ?? '' : '';
+                          final ownerName = (owner != null ? owner['name'] : null) ?? (flat != null ? flat['ownerName'] : null) ?? 'No Owner';
+                          final phone = (owner != null ? owner['phone'] : null) ?? (flat != null ? flat['ownerPhone'] : null) ?? '';
 
-                    final double amount = double.tryParse(bill['totalAmount']?.toString() ?? '0') ?? 0.0;
-                    final double fineAmount = double.tryParse(bill['fineAmount']?.toString() ?? '0') ?? 0.0;
-                    final String fineReason = bill['fineReason']?.toString() ?? '';
-                    final double deductionAmount = double.tryParse(bill['deductionAmount']?.toString() ?? '0') ?? 0.0;
-                    final String deductionReason = bill['deductionReason']?.toString() ?? '';
-                    final double lateFee = double.tryParse(bill['lateFee']?.toString() ?? '0') ?? 0.0;
+                          final months = [
+                            'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+                          ];
+                          final monthName = bill['month'] != null && bill['month'] >= 1 && bill['month'] <= 12
+                              ? months[bill['month'] - 1]
+                              : 'Oct';
+                          final period = '$monthName ${bill['year'] ?? 2026}';
 
-                    final status = bill['status']?.toString().toUpperCase() ?? 'PENDING';
-                    final isOverdue = status == 'OVERDUE';
-                    final isPaid = status == 'PAID';
-                    final billLogs = stateProvider.getLogsForBill(bill['id']?.toString() ?? '');
+                          final double amount = double.tryParse(bill['totalAmount']?.toString() ?? '0') ?? 0.0;
+                          final double fineAmount = double.tryParse(bill['fineAmount']?.toString() ?? '0') ?? 0.0;
+                          final String fineReason = bill['fineReason']?.toString() ?? '';
+                          final double deductionAmount = double.tryParse(bill['deductionAmount']?.toString() ?? '0') ?? 0.0;
+                          final String deductionReason = bill['deductionReason']?.toString() ?? '';
+                          final double lateFee = double.tryParse(bill['lateFee']?.toString() ?? '0') ?? 0.0;
 
-                    return GestureDetector(
+                          final status = bill['status']?.toString().toUpperCase() ?? 'PENDING';
+                          final isOverdue = status == 'OVERDUE';
+                          final isPaid = status == 'PAID';
+                          final billLogs = stateProvider.getLogsForBill(
+                            bill['id']?.toString() ?? '',
+                            billHint: bill is Map<String, dynamic> ? bill : Map<String, dynamic>.from(bill as Map),
+                          );
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: GestureDetector(
                       onTap: () => _showStatutoryBillPreview(bill),
                       child: Container(
                         padding: const EdgeInsets.all(16),
@@ -2878,13 +3231,50 @@ Society Management Committee''';
                         ],
                       ),
                     ),
-                  );
-                },
-                ),
-            ],
-          ),
-        ),
-      ),
+                  ),
+                );
+                        },
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      sliver: SliverToBoxAdapter(
+                        child: hasMoreAny
+                            ? SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  key: const Key('admin_billing_load_more_btn'),
+                                  onPressed: stateProvider.isLoadingMoreAdminBills
+                                      ? null
+                                      : () => _loadMoreBills(currentDisplayCount: displayBills.length),
+                                  icon: stateProvider.isLoadingMoreAdminBills
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(Icons.expand_more_rounded),
+                                  label: Text(
+                                    stateProvider.isLoadingMoreAdminBills
+                                        ? 'Loading more bills...'
+                                        : 'Load More Bills (${visibleBills.length} / $totalMatchingCount)',
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.primary,
+                                    side: const BorderSide(color: AppColors.primary),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       ),

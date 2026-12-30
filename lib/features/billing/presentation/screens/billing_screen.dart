@@ -21,9 +21,11 @@ class BillingScreen extends StatefulWidget {
 }
 
 class _BillingScreenState extends State<BillingScreen> {
+  static const int _paidPageStep = 25;
   String _searchQuery = '';
   String _selectedYear = 'All';
   _BillingViewFilter _activeFilter = _BillingViewFilter.all;
+  int _paidVisibleLimit = _paidPageStep;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -422,6 +424,7 @@ class _BillingScreenState extends State<BillingScreen> {
                           onChanged: (val) {
                             setState(() {
                               _searchQuery = val.trim();
+                              _paidVisibleLimit = _paidPageStep;
                             });
                           },
                         ),
@@ -432,6 +435,7 @@ class _BillingScreenState extends State<BillingScreen> {
                             _searchController.clear();
                             setState(() {
                               _searchQuery = '';
+                              _paidVisibleLimit = _paidPageStep;
                             });
                           },
                           child: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 18),
@@ -454,7 +458,10 @@ class _BillingScreenState extends State<BillingScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: InkWell(
-                            onTap: () => setState(() => _selectedYear = year),
+                            onTap: () => setState(() {
+                              _selectedYear = year;
+                              _paidVisibleLimit = _paidPageStep;
+                            }),
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -512,24 +519,75 @@ class _BillingScreenState extends State<BillingScreen> {
                             setState(() {
                               _searchQuery = '';
                               _selectedYear = 'All';
+                              _paidVisibleLimit = _paidPageStep;
                             });
                           }
                         : null,
                   )
-                else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: filteredHistory.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final payment = filteredHistory[index];
-                      return PaidBillCard(
-                        payment: payment,
-                        onTap: () => _navigateToBillDetail(context, payment, activeFlat),
+                else ...[
+                  Builder(
+                    builder: (context) {
+                      final visibleHistory = filteredHistory.length > _paidVisibleLimit
+                          ? filteredHistory.sublist(0, _paidVisibleLimit)
+                          : filteredHistory;
+                      final hasMorePaid = filteredHistory.length > visibleHistory.length;
+
+                      return Column(
+                        children: [
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: visibleHistory.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final payment = visibleHistory[index];
+                              return PaidBillCard(
+                                payment: payment,
+                                onTap: () => _navigateToBillDetail(context, payment, activeFlat),
+                              );
+                            },
+                          ),
+                          if (filteredHistory.length > _paidPageStep) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              'Showing ${visibleHistory.length} of ${filteredHistory.length} receipts',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                          if (hasMorePaid) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                key: const Key('resident_billing_show_more_btn'),
+                                onPressed: () {
+                                  setState(() {
+                                    _paidVisibleLimit += _paidPageStep;
+                                  });
+                                },
+                                icon: const Icon(Icons.expand_more_rounded),
+                                label: Text(
+                                  'Show More Old Bills (${filteredHistory.length - visibleHistory.length} remaining)',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  side: const BorderSide(color: AppColors.primary),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       );
                     },
                   ),
+                ],
               ],
 
               const SizedBox(height: 40),
